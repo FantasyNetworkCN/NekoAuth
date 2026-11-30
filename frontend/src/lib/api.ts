@@ -18,6 +18,7 @@ import type {
   SetupResult,
   SetupStatus,
   User,
+  UserRoleFilter,
   VerificationCodeSent,
 } from '@/types'
 
@@ -331,8 +332,9 @@ export const api = {
     return request<RegistrationPolicy>('/auth/registration-policy', {}, { auth: false, retry: false })
   },
 
-  users(query = '', page = 0, size = 20) {
+  users(query = '', role: UserRoleFilter | null = null, page = 0, size = 20) {
     const params = new URLSearchParams({ query, page: String(page), size: String(size) })
+    if (role) params.set('role', role)
     return request<PageResponse<User>>(`/admin/users?${params}`)
   },
 

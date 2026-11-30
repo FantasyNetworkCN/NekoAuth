@@ -14,10 +14,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 
 @Service
 public class AdminService {
+
+    public enum RoleFilter {
+        USER,
+        ADMIN
+    }
+
+    private static final List<Role> ADMIN_ROLES = List.of(Role.ADMIN, Role.SUPER_ADMIN);
 
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
@@ -31,15 +39,26 @@ public class AdminService {
     }
 
     @Transactional(readOnly = true)
-    public ApiResponses.Page<ApiResponses.User> listUsers(String query, int page, int size) {
+    public ApiResponses.Page<ApiResponses.User> listUsers(String query, int page, int size, RoleFilter roleFilter) {
         int safePage = Math.max(0, page);
         int safeSize = Math.min(100, Math.max(1, size));
         PageRequest pageable = PageRequest.of(safePage, safeSize,
                 Sort.by(Sort.Direction.DESC, "createdAt"));
         String normalizedQuery = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        Page<User> users = normalizedQuery.isEmpty()
-                ? userRepository.findAll(pageable)
-                : userRepository.search(normalizedQuery, pageable);
+        Page<User> users;
+        if (roleFilter == null) {
+            users = normalizedQuery.isEmpty()
+                    ? userRepository.findAll(pageable)
+                    : userRepository.search(normalizedQuery, pageable);
+        } else if (roleFilter == RoleFilter.USER) {
+            users = normalizedQuery.isEmpty()
+                    ? userRepository.findAllByRole(Role.USER, pageable)
+                    : userRepository.searchByRole(normalizedQuery, Role.USER, pageable);
+        } else {
+            users = normalizedQuery.isEmpty()
+                    ? userRepository.findAllByRoleIn(ADMIN_ROLES, pageable)
+                    : userRepository.searchByRoles(normalizedQuery, ADMIN_ROLES, pageable);
+        }
 
         return new ApiResponses.Page<>(
                 users.getContent().stream().map(ApiResponses.User::from).toList(),

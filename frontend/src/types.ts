@@ -1,4 +1,5 @@
 export type Role = 'USER' | 'ADMIN' | 'SUPER_ADMIN'
+export type UserRoleFilter = 'USER' | 'ADMIN'
 
 export interface User {
   id: number

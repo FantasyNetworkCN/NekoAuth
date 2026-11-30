@@ -532,7 +532,7 @@ docker compose down
 | `GET` | `/api/auth/sessions` | 活跃设备会话 |
 | `DELETE` | `/api/auth/sessions/{id}` | 撤销指定会话 |
 | `DELETE` | `/api/auth/sessions` | 撤销全部会话 |
-| `GET` | `/api/admin/users` | 管理员查询用户，支持 `query/page/size` |
+| `GET` | `/api/admin/users` | 管理员查询用户，支持 `query/role/page/size`；`role=USER` 筛选普通成员，`role=ADMIN` 筛选管理员与超管 |
 | `PATCH` | `/api/admin/users/{id}` | 管理员调整角色或启停账户 |
 | `GET` | `/api/admin/oauth-clients` | 管理员列出 OAuth 应用 |
 | `POST` | `/api/admin/oauth-clients` | 登记 OAuth 应用并一次性返回客户端密钥 |

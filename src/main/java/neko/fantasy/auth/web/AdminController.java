@@ -34,9 +34,10 @@ public class AdminController {
     public ApiResponses.Page<ApiResponses.User> listUsers(
             @RequestParam(defaultValue = "") String query,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) AdminService.RoleFilter role
     ) {
-        return adminService.listUsers(query, page, size);
+        return adminService.listUsers(query, page, size, role);
     }
 
     @PatchMapping("/{id}")

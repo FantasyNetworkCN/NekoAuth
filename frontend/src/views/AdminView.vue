@@ -6,9 +6,10 @@ import { api, ApiError } from '@/lib/api'
 import { formatDate, initials } from '@/lib/format'
 import { showToast } from '@/lib/toast'
 import { auth } from '@/stores/auth'
-import type { PageResponse, Role, User } from '@/types'
+import type { PageResponse, Role, User, UserRoleFilter } from '@/types'
 
 const query = ref('')
+const roleFilter = ref<UserRoleFilter | null>(null)
 const result = ref<PageResponse<User>>({
   content: [],
   page: 0,
@@ -25,6 +26,11 @@ const currentUserId = computed(() => auth.state.user?.id)
 const isSuperAdmin = computed(() => auth.isSuperAdmin.value)
 const hasPrevious = computed(() => result.value.page > 0)
 const hasNext = computed(() => result.value.page + 1 < result.value.totalPages)
+const roleFilters: ReadonlyArray<{ value: UserRoleFilter | null; label: string }> = [
+  { value: null, label: '全部' },
+  { value: 'USER', label: '普通成员' },
+  { value: 'ADMIN', label: '管理员' },
+]
 
 function accountName(user: User) {
   return user.displayName || user.username
@@ -41,7 +47,7 @@ async function load(page = 0) {
   loading.value = true
   error.value = ''
   try {
-    result.value = await api.users(query.value.trim(), page, result.value.size)
+    result.value = await api.users(query.value.trim(), roleFilter.value, page, result.value.size)
     missingAvatars.value.clear()
   } catch (caught) {
     error.value = caught instanceof ApiError ? caught.message : '无法加载用户列表'
@@ -54,6 +60,12 @@ function search() {
   void load(0)
 }
 
+function setRoleFilter(value: UserRoleFilter | null) {
+  if (roleFilter.value === value) return
+  roleFilter.value = value
+  void load(0)
+}
+
 async function updateUser(user: User, patch: { enabled?: boolean; role?: Role }) {
   if (busyId.value !== null) return
   busyId.value = user.id
@@ -62,6 +74,7 @@ async function updateUser(user: User, patch: { enabled?: boolean; role?: Role })
     const index = result.value.content.findIndex((item) => item.id === updated.id)
     if (index >= 0) result.value.content[index] = updated
     showToast(`已更新 ${accountName(updated)} 的账户设置`, 'success')
+    if (patch.role && roleFilter.value) await load(0)
   } catch (caught) {
     showToast(caught instanceof ApiError ? caught.message : '更新用户失败', 'error')
   } finally {
@@ -103,6 +116,20 @@ onMounted(() => void load(0))
         <input v-model="query" type="search" placeholder="搜索用户名、邮箱、手机号或昵称" autocomplete="off" />
         <button class="btn btn-secondary btn-small" type="submit" :disabled="loading">搜索</button>
       </form>
+      <div class="role-filter" role="group" aria-label="按角色筛选用户">
+        <button
+          v-for="filter in roleFilters"
+          :key="filter.label"
+          class="role-filter-option"
+          :class="{ 'is-active': roleFilter === filter.value }"
+          type="button"
+          :aria-pressed="roleFilter === filter.value"
+          :disabled="loading"
+          @click="setRoleFilter(filter.value)"
+        >
+          {{ filter.label }}
+        </button>
+      </div>
       <div class="user-count">
         <strong>{{ result.totalElements }}</strong>
         <span>位用户</span>
@@ -286,6 +313,34 @@ onMounted(() => void load(0))
 .search-box input::placeholder { color: #56617b; }
 .search-box input::-webkit-search-cancel-button { filter: invert(1); opacity: 0.4; }
 
+.role-filter {
+  display: inline-flex;
+  flex: none;
+  gap: 0.15rem;
+  padding: 0.22rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(14, 14, 17, 0.48);
+}
+
+.role-filter-option {
+  min-height: 32px;
+  padding: 0.35rem 0.62rem;
+  border: 0;
+  border-radius: 7px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 0.65rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.role-filter-option:hover:not(:disabled) { color: var(--text-soft); background: rgba(255, 255, 255, 0.04); }
+.role-filter-option.is-active { color: var(--primary-soft); background: rgba(239, 98, 98, 0.13); box-shadow: inset 0 0 0 1px rgba(239, 98, 98, 0.18); }
+.role-filter-option:disabled { cursor: wait; opacity: 0.65; }
+
 .user-count {
   display: flex;
   align-items: baseline;
@@ -363,6 +418,8 @@ onMounted(() => void load(0))
 @media (max-width: 620px) {
   .admin-toolbar { flex-wrap: wrap; }
   .search-box { flex-basis: 100%; }
+  .role-filter { flex: 1; }
+  .role-filter-option { flex: 1; }
   .user-controls { align-items: stretch; flex-direction: column; }
   .role-select select { width: 100%; }
 }
