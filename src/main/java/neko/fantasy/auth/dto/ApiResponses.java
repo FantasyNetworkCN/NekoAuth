@@ -117,6 +117,7 @@ public final class ApiResponses {
             return switch (role.trim()) {
                 case "SUPER_ADMIN", "超管" -> "超管";
                 case "ADMIN", "管理员" -> "管理员";
+                case "TEST", "测试" -> "测试";
                 case "USER", "普通成员" -> "普通成员";
                 default -> role.trim();
             };

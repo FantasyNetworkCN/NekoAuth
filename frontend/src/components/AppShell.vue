@@ -126,7 +126,7 @@ async function logout() {
         <span v-else class="user-avatar">{{ avatarText }}</span>
         <span class="user-meta">
           <strong>{{ displayName }}</strong>
-          <small>{{ auth.state.user?.role === 'SUPER_ADMIN' ? '超管' : auth.state.user?.role === 'ADMIN' ? '管理员' : '@' + auth.state.user?.username }}</small>
+          <small>{{ auth.state.user?.role === 'SUPER_ADMIN' ? '超管' : auth.state.user?.role === 'ADMIN' ? '管理员' : auth.state.user?.role === 'TEST' ? '测试' : '@' + auth.state.user?.username }}</small>
         </span>
         <button class="icon-button" type="button" aria-label="退出登录" :disabled="loggingOut" @click="logout">
           <AppIcon name="logout" :size="18" />

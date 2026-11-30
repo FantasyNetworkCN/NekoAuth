@@ -29,6 +29,7 @@ const hasNext = computed(() => result.value.page + 1 < result.value.totalPages)
 const roleFilters: ReadonlyArray<{ value: UserRoleFilter | null; label: string }> = [
   { value: null, label: '全部' },
   { value: 'USER', label: '普通成员' },
+  { value: 'TEST', label: '测试' },
   { value: 'ADMIN', label: '管理员' },
 ]
 
@@ -158,7 +159,7 @@ onMounted(() => void load(0))
     <section v-else class="user-grid" aria-label="用户列表">
       <article v-for="user in result.content" :key="user.id" class="user-card" :class="{ 'is-self': user.id === currentUserId }">
         <div class="user-card-head">
-          <span class="user-card-avatar" :class="{ 'is-admin': user.role !== 'USER' }" aria-hidden="true">
+          <span class="user-card-avatar" :class="{ 'is-admin': user.role === 'ADMIN' || user.role === 'SUPER_ADMIN' }" aria-hidden="true">
             <img
               v-if="user.avatarUrl && !missingAvatars.has(user.id)"
               :src="user.avatarUrl"
@@ -203,6 +204,7 @@ onMounted(() => void load(0))
             <span>角色</span>
             <select :value="user.role" :disabled="!canEdit(user) || busyId !== null" @change="onRoleChange(user, $event)">
               <option value="USER">普通成员</option>
+              <option value="TEST">测试</option>
               <option v-if="isSuperAdmin || user.role === 'ADMIN'" value="ADMIN">管理员</option>
               <option v-if="user.role === 'SUPER_ADMIN'" value="SUPER_ADMIN">超管</option>
             </select>

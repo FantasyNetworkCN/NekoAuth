@@ -22,6 +22,7 @@ public class AdminService {
 
     public enum RoleFilter {
         USER,
+        TEST,
         ADMIN
     }
 
@@ -54,6 +55,10 @@ public class AdminService {
             users = normalizedQuery.isEmpty()
                     ? userRepository.findAllByRole(Role.USER, pageable)
                     : userRepository.searchByRole(normalizedQuery, Role.USER, pageable);
+        } else if (roleFilter == RoleFilter.TEST) {
+            users = normalizedQuery.isEmpty()
+                    ? userRepository.findAllByRole(Role.TEST, pageable)
+                    : userRepository.searchByRole(normalizedQuery, Role.TEST, pageable);
         } else {
             users = normalizedQuery.isEmpty()
                     ? userRepository.findAllByRoleIn(ADMIN_ROLES, pageable)
@@ -152,6 +157,7 @@ public class AdminService {
         return switch (role) {
             case SUPER_ADMIN -> "超管";
             case ADMIN -> "管理员";
+            case TEST -> "测试";
             case USER -> "普通成员";
         };
     }

@@ -338,7 +338,7 @@ export const api = {
     return request<PageResponse<User>>(`/admin/users?${params}`)
   },
 
-  updateUser(id: number, patch: { enabled?: boolean; role?: 'USER' | 'ADMIN' | 'SUPER_ADMIN' }) {
+  updateUser(id: number, patch: { enabled?: boolean; role?: 'USER' | 'TEST' | 'ADMIN' | 'SUPER_ADMIN' }) {
     return request<User>(`/admin/users/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),

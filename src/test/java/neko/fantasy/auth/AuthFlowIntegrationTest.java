@@ -578,6 +578,63 @@ class AuthFlowIntegrationTest {
     }
 
     @Test
+    void testRoleHasUserPermissionsAndCanBeFiltered() throws Exception {
+        MvcResult adminLogin = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"admin\",\"password\":\"AdminPass123\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String adminToken = JsonPath.read(adminLogin.getResponse().getContentAsString(), "$.accessToken");
+
+        String username = "test_role_" + UUID.randomUUID().toString().substring(0, 8);
+        MvcResult registration = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username":"%s","email":"%s@gmail.com","password":"Password123"}
+                                """.formatted(username, username)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Number userId = JsonPath.read(registration.getResponse().getContentAsString(), "$.user.id");
+
+        mockMvc.perform(patch("/api/admin/users/{id}", userId.longValue())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"TEST\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("TEST"));
+
+        assertThat(userRepository.findById(userId.longValue()).orElseThrow().getRole())
+                .isEqualTo(Role.TEST);
+
+        MvcResult login = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"identifier":"%s","password":"Password123"}
+                                """.formatted(username)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.role").value("TEST"))
+                .andReturn();
+        String userToken = JsonPath.read(login.getResponse().getContentAsString(), "$.accessToken");
+
+        mockMvc.perform(get("/api/auth/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("TEST"));
+
+        mockMvc.perform(get("/api/admin/users")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        mockMvc.perform(get("/api/admin/users")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .param("query", username)
+                        .param("role", "TEST"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.username == '%s')]".formatted(username)).exists());
+    }
+
+    @Test
     void regularAdminCannotGrantAdminRoleToAnotherUser() throws Exception {
         String adminUsername = "limited_admin_" + UUID.randomUUID().toString().substring(0, 8);
         MvcResult adminRegistration = mockMvc.perform(post("/api/auth/register")

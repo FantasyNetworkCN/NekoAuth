@@ -12,6 +12,7 @@ NekoAuth 是 FantasyNetwork 梦幻网络的账户与 OAuth 2.0 / OpenID Connect 
 - 通过邮箱验证码找回密码，成功后同样立即失效旧访问令牌与刷新会话
 - 用户登录后可通过 `/account` 修改昵称、查看账户资料、修改密码、管理登录设备与退出全部会话
 - 管理员通过 `/admin` 网页或 `/api/admin/**` 管理用户、角色、账户状态、OAuth 应用与运行设置；唯一超管账户由初始化管理员配置确定
+- 用户角色支持 `USER`、`TEST`、`ADMIN`、`SUPER_ADMIN`；`TEST` 与 `USER` 权限等价，仅用于标记测试账户，不能访问管理员接口
 - 注册邮箱默认只允许 `qq.com`、`gmail.com`、`163.com`、`139.com`、`126.com`、`outlook.com`、`hotmail.com`、`icloud.com`，可在 `/admin/settings` 修改
 - `/admin/settings` 可维护注册开关、邮箱域名白名单、阿里云短信和 SMTP 发件设置
 - 用户密码使用 Argon2i（10 次、64 MiB、并行度 1）
@@ -532,7 +533,7 @@ docker compose down
 | `GET` | `/api/auth/sessions` | 活跃设备会话 |
 | `DELETE` | `/api/auth/sessions/{id}` | 撤销指定会话 |
 | `DELETE` | `/api/auth/sessions` | 撤销全部会话 |
-| `GET` | `/api/admin/users` | 管理员查询用户，支持 `query/role/page/size`；`role=USER` 筛选普通成员，`role=ADMIN` 筛选管理员与超管 |
+| `GET` | `/api/admin/users` | 管理员查询用户，支持 `query/role/page/size`；`role=USER` 筛选普通成员，`role=TEST` 筛选测试账户，`role=ADMIN` 筛选管理员与超管 |
 | `PATCH` | `/api/admin/users/{id}` | 管理员调整角色或启停账户 |
 | `GET` | `/api/admin/oauth-clients` | 管理员列出 OAuth 应用 |
 | `POST` | `/api/admin/oauth-clients` | 登记 OAuth 应用并一次性返回客户端密钥 |
