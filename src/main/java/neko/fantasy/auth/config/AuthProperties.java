@@ -10,7 +10,6 @@ public record AuthProperties(
         Jwt jwt,
         Cookie cookie,
         Cors cors,
-        BootstrapAdmin bootstrapAdmin,
         RateLimit rateLimit,
         Registration registration,
         Setup setup
@@ -23,9 +22,6 @@ public record AuthProperties(
     }
 
     public record Cors(List<String> allowedOrigins) {
-    }
-
-    public record BootstrapAdmin(String username, String email, String password) {
     }
 
     public record RateLimit(int attempts, Duration window) {

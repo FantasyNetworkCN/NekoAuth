@@ -5,6 +5,7 @@ import io.lettuce.core.SocketOptions;
 import neko.fantasy.auth.config.AuthProperties;
 import neko.fantasy.auth.exception.ApiException;
 import neko.fantasy.auth.service.PasswordPolicy;
+import neko.fantasy.auth.service.UserPasswordEncoder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.connection.RedisConnection;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.io.IOException;
+import java.io.StringWriter;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
@@ -38,6 +40,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Locale;
+import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -59,12 +62,15 @@ public class SetupService {
 
     private final AuthProperties properties;
     private final PasswordPolicy passwordPolicy;
+    private final UserPasswordEncoder passwordEncoder;
     private final String setupToken;
     private final ReentrantLock installLock = new ReentrantLock();
 
-    public SetupService(AuthProperties properties, PasswordPolicy passwordPolicy) {
+    public SetupService(AuthProperties properties, PasswordPolicy passwordPolicy,
+                        UserPasswordEncoder passwordEncoder) {
         this.properties = properties;
         this.passwordPolicy = passwordPolicy;
+        this.passwordEncoder = passwordEncoder;
         String configuredToken = properties.setup() == null ? "" : properties.setup().token();
         this.setupToken = StringUtils.hasText(configuredToken) ? configuredToken.trim() : randomToken();
         if (!StringUtils.hasText(configuredToken) && !isComplete()) {
@@ -236,7 +242,7 @@ public class SetupService {
         Path markerFile = stateDirectory.resolve(SetupState.COMPLETE_MARKER);
         Path pendingAdminMarker = stateDirectory.resolve(SetupState.PENDING_ADMIN_MARKER);
         Path temporaryFile = stateDirectory.resolve(SetupState.CONFIG_FILE + ".tmp-" + randomToken());
-        String yaml = setupYaml(admin, database, redis);
+        String yaml = setupYaml(database, redis);
         try {
             Files.createDirectories(stateDirectory);
             setPermissions(stateDirectory, PRIVATE_DIRECTORY_PERMISSIONS);
@@ -248,7 +254,7 @@ public class SetupService {
                 Files.move(temporaryFile, configFile, StandardCopyOption.REPLACE_EXISTING);
             }
             setPermissions(configFile, PRIVATE_FILE_PERMISSIONS);
-            writeReplaceableMarker(pendingAdminMarker, "username=" + admin.username() + "\n");
+            writeReplaceableMarker(pendingAdminMarker, bootstrapAdminMarker(admin));
             writeMarker(markerFile);
         } catch (FileAlreadyExistsException exception) {
             throw ApiException.notFound("SETUP_NOT_FOUND", "请求的资源不存在");
@@ -269,7 +275,7 @@ public class SetupService {
         }
     }
 
-    String setupYaml(AdminConfig admin, DatabaseConfig database, RedisConfig redis) {
+    String setupYaml(DatabaseConfig database, RedisConfig redis) {
         StringBuilder yaml = new StringBuilder(1_024);
         yaml.append("spring:\n")
                 .append("  datasource:\n")
@@ -288,12 +294,22 @@ public class SetupService {
         }
         yaml.append("auth:\n")
                 .append("  jwt:\n")
-                .append("    secret: ").append(quote(randomToken())).append('\n')
-                .append("  bootstrap-admin:\n")
-                .append("    username: ").append(quote(admin.username())).append('\n')
-                .append("    email: ").append(quote(admin.email())).append('\n')
-                .append("    password: ").append(quote(admin.password())).append('\n');
+                .append("    secret: ").append(quote(randomToken())).append('\n');
         return yaml.toString();
+    }
+
+    private String bootstrapAdminMarker(AdminConfig admin) {
+        Properties values = new Properties();
+        values.setProperty("username", admin.username());
+        values.setProperty("email", admin.email());
+        values.setProperty("passwordHash", passwordEncoder.encode(admin.password()));
+        StringWriter writer = new StringWriter();
+        try {
+            values.store(writer, null);
+        } catch (IOException exception) {
+            throw new IllegalStateException("无法生成一次性管理员初始化标记", exception);
+        }
+        return writer.toString();
     }
 
     private String quote(String value) {

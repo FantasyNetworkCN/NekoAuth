@@ -48,7 +48,6 @@ class AuthCookieServiceTest {
                 new AuthProperties.Cors(List.of("http://localhost")),
                 null,
                 null,
-                null,
                 null);
     }
 }

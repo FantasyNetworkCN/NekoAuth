@@ -3,8 +3,6 @@ package neko.fantasy.auth.config;
 import neko.fantasy.auth.domain.Role;
 import neko.fantasy.auth.domain.User;
 import neko.fantasy.auth.repository.UserRepository;
-import neko.fantasy.auth.service.PasswordPolicy;
-import neko.fantasy.auth.service.UserPasswordEncoder;
 import neko.fantasy.auth.setup.SetupState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,10 +14,12 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.io.IOException;
+import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Properties;
 
 @Component
 public class AdminBootstrap implements ApplicationRunner {
@@ -28,42 +28,33 @@ public class AdminBootstrap implements ApplicationRunner {
 
     private final AuthProperties properties;
     private final UserRepository userRepository;
-    private final UserPasswordEncoder passwordEncoder;
-    private final PasswordPolicy passwordPolicy;
 
-    public AdminBootstrap(AuthProperties properties, UserRepository userRepository,
-                          UserPasswordEncoder passwordEncoder, PasswordPolicy passwordPolicy) {
+    public AdminBootstrap(AuthProperties properties, UserRepository userRepository) {
         this.properties = properties;
         this.userRepository = userRepository;
-        this.passwordEncoder = passwordEncoder;
-        this.passwordPolicy = passwordPolicy;
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        AuthProperties.BootstrapAdmin admin = properties.bootstrapAdmin();
-        String username = trim(admin.username());
-        String email = trim(admin.email());
-        String password = admin.password() == null ? "" : admin.password();
-
-        if (username.isEmpty() && email.isEmpty() && password.isEmpty()) {
+        Path pendingAdminMarker = SetupState.pendingAdminMarker(properties);
+        if (!Files.isRegularFile(pendingAdminMarker)) {
             return;
         }
-        if (username.isEmpty() || email.isEmpty() || password.isEmpty()) {
-            throw new IllegalStateException(
-                    "初始化管理员时，auth.bootstrap-admin.username、auth.bootstrap-admin.email、auth.bootstrap-admin.password 必须同时设置");
-        }
 
-        String normalizedUsername = username.toLowerCase(Locale.ROOT);
-        String normalizedEmail = email.toLowerCase(Locale.ROOT);
+        BootstrapAdmin admin = readBootstrapAdmin(pendingAdminMarker);
+        String normalizedUsername = admin.username().toLowerCase(Locale.ROOT);
+        String normalizedEmail = admin.email().toLowerCase(Locale.ROOT);
         if (!normalizedUsername.matches("^[a-z0-9_]{3,32}$")) {
-            throw new IllegalStateException("auth.bootstrap-admin.username 只能包含 3-32 位字母、数字或下划线");
+            throw new IllegalStateException("一次性管理员初始化标记中的用户名格式不正确");
         }
-        passwordPolicy.validate(password);
+        if (!normalizedEmail.contains("@") || normalizedEmail.length() > 254) {
+            throw new IllegalStateException("一次性管理员初始化标记中的邮箱格式不正确");
+        }
+        if (!admin.passwordHash().startsWith("$argon2") || admin.passwordHash().length() > 255) {
+            throw new IllegalStateException("一次性管理员初始化标记中的密码哈希格式不正确");
+        }
 
-        Path pendingAdminMarker = SetupState.pendingAdminMarker(properties);
-        boolean applyInstallationCredentials = Files.isRegularFile(pendingAdminMarker);
         Optional<User> usernameUser = userRepository.findByUsername(normalizedUsername);
         Optional<User> emailUser = userRepository.findByEmail(normalizedEmail);
 
@@ -74,36 +65,43 @@ public class AdminBootstrap implements ApplicationRunner {
         }
 
         User existing = usernameUser.or(() -> emailUser).orElse(null);
-        if (existing != null && !applyInstallationCredentials) {
-            if (userRepository.findFirstByRoleOrderByIdAsc(Role.SUPER_ADMIN).isEmpty()
-                    && existing.getRole() == Role.ADMIN) {
-                existing.setRole(Role.SUPER_ADMIN);
-                userRepository.saveAndFlush(existing);
-                log.info("已将配置的初始管理员 {} 提升为唯一超管", normalizedUsername);
-            } else {
-                log.info("管理员初始化跳过：用户名或邮箱已存在，不会覆盖现有密码");
-            }
+        boolean superAdminConflict = userRepository.findAllByRole(Role.SUPER_ADMIN).stream()
+                .anyMatch(superAdmin -> existing == null
+                        || !superAdmin.getId().equals(existing.getId()));
+        if (superAdminConflict) {
+            deleteMarker(pendingAdminMarker);
+            log.warn("一次性管理员初始化已跳过：系统已有超管账户，不会创建新超管或降级现有超管");
             return;
         }
 
         User user = existing == null ? new User() : existing;
-        userRepository.findAllByRole(Role.SUPER_ADMIN).stream()
-                .filter(superAdmin -> !superAdmin.getId().equals(user.getId()))
-                .forEach(superAdmin -> superAdmin.setRole(Role.ADMIN));
         user.setUsername(normalizedUsername);
         user.setEmail(normalizedEmail);
         user.setDisplayName(normalizedUsername);
-        user.setPasswordHash(passwordEncoder.encode(password));
+        user.setPasswordHash(admin.passwordHash());
         user.setRole(Role.SUPER_ADMIN);
         user.setEnabled(true);
         userRepository.saveAndFlush(user);
 
-        if (applyInstallationCredentials) {
-            deleteAfterCommit(pendingAdminMarker);
-            log.warn("已按安装配置同步管理员账户 {}，一次性初始化标记已消费", normalizedUsername);
-        } else {
-            log.info("已创建初始管理员账户 {}", normalizedUsername);
+        deleteAfterCommit(pendingAdminMarker);
+        log.warn("已按一次性安装标记创建或同步超管账户 {}，标记已消费", normalizedUsername);
+    }
+
+    private static BootstrapAdmin readBootstrapAdmin(Path marker) {
+        Properties values = new Properties();
+        try (Reader reader = Files.newBufferedReader(marker)) {
+            values.load(reader);
+        } catch (IOException exception) {
+            throw new IllegalStateException("无法读取一次性管理员初始化标记 " + marker, exception);
         }
+
+        String username = trim(values.getProperty("username"));
+        String email = trim(values.getProperty("email"));
+        String passwordHash = trim(values.getProperty("passwordHash"));
+        if (username.isEmpty() || email.isEmpty() || passwordHash.isEmpty()) {
+            throw new IllegalStateException("一次性管理员初始化标记不完整");
+        }
+        return new BootstrapAdmin(username, email, passwordHash);
     }
 
     private static void deleteAfterCommit(Path marker) {
@@ -130,5 +128,8 @@ public class AdminBootstrap implements ApplicationRunner {
 
     private static String trim(String value) {
         return value == null ? "" : value.trim();
+    }
+
+    private record BootstrapAdmin(String username, String email, String passwordHash) {
     }
 }

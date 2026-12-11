@@ -21,8 +21,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByPhone(String phone);
 
-    Optional<User> findFirstByRoleOrderByIdAsc(Role role);
-
     java.util.List<User> findAllByRole(Role role);
 
     Page<User> findAllByRole(Role role, Pageable pageable);

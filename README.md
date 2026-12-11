@@ -11,7 +11,7 @@ NekoAuth 是 FantasyNetwork 梦幻网络的账户与 OAuth 2.0 / OpenID Connect 
 - 修改密码后立即失效所有旧访问令牌与刷新会话
 - 通过邮箱验证码找回密码，成功后同样立即失效旧访问令牌与刷新会话
 - 用户登录后可通过 `/account` 修改昵称、查看账户资料、修改密码、管理登录设备与退出全部会话
-- 管理员通过 `/admin` 网页或 `/api/admin/**` 管理用户、角色、账户状态、OAuth 应用与运行设置；唯一超管账户由初始化管理员配置确定
+- 管理员通过 `/admin` 网页或 `/api/admin/**` 管理用户、角色、账户状态、OAuth 应用与运行设置；唯一超管账户由安装向导的一次性初始化标记确定
 - 用户角色支持 `USER`、`TEST`、`ADMIN`、`SUPER_ADMIN`；`TEST` 与 `USER` 权限等价，仅用于标记测试账户，不能访问管理员接口
 - 注册邮箱默认只允许 `qq.com`、`gmail.com`、`163.com`、`139.com`、`126.com`、`outlook.com`、`hotmail.com`、`icloud.com`，可在 `/admin/settings` 修改
 - `/admin/settings` 可维护注册开关、邮箱域名白名单、阿里云短信和 SMTP 发件设置
@@ -60,9 +60,9 @@ sudo docker compose ps
 sudo docker compose logs -f --tail=200 auth
 ```
 
-命名卷中的 `nekoauth-setup.yml` 会提供数据库、Redis、JWT 密钥与管理员配置；Compose 环境额外启用 HTTPS Cookie、生产 issuer 与 CORS。停止服务使用 `docker compose down`，不会删除宿主机 MySQL/Redis 或 `nekoauth_data` 卷。
+命名卷中的 `nekoauth-setup.yml` 会提供数据库、Redis 与 JWT 密钥；Compose 环境额外启用 HTTPS Cookie、生产 issuer 与 CORS。停止服务使用 `docker compose down`，不会删除宿主机 MySQL/Redis 或 `nekoauth_data` 卷。
 
-首次启动时 Hibernate 会按 JPA 实体自动建表或补齐缺失的列，并在用户名和邮箱都不存在时创建 `auth.bootstrap-admin` 指定的 ADMIN；之后修改配置不会覆盖已有账户。通过安装向导完成安装时会额外写入一次性标记 `data/.admin-bootstrap-pending`，下一次启动会以安装页填写的用户名、邮箱和密码同步该 ADMIN（即使数据库中已有同名残留在测试环境的账户），成功后标记自动删除，之后再重启不会覆盖后台修改过的密码。管理员只能通过直接访问 `/admin` 进入管理后台，登录页和其他公共页面均不显示管理员入口；也可直接调用 `/api/admin/**` 管理用户、OAuth 客户端与运行设置。用户登录后进入 `/account`，可修改昵称、修改密码和管理自己的登录会话，其余身份资料保持只读。
+首次启动时 Hibernate 会按 JPA 实体自动建表或补齐缺失的列。管理员创建只由安装向导写入的一次性标记 `data/.admin-bootstrap-pending` 触发；标记只保存用户名、邮箱和 Argon2i 密码哈希，首次成功启动后立即删除。没有该标记时，启动过程不会创建管理员、重置密码或调整任何现有账户角色。若数据库已有超管，一次性初始化会直接跳过，绝不再降级原超管。管理员只能通过直接访问 `/admin` 进入管理后台，登录页和其他公共页面均不显示管理员入口；也可直接调用 `/api/admin/**` 管理用户、OAuth 客户端与运行设置。用户登录后进入 `/account`，可修改昵称、修改密码和管理自己的登录会话，其余身份资料保持只读。
 
 ## 管理入口
 
@@ -96,7 +96,7 @@ sudo docker compose logs -f --tail=200 auth
 - 邮箱注册默认必须通过 SMTP 发送邮箱验证码；服务端强制同一邮箱 60 秒内只能发送一次、滚动 24 小时最多发送 5 次。验证码 10 分钟内有效、最多允许输错 5 次，验证成功后不可复用。
 - SMTP 关闭或配置不完整时，邮箱注册无法完成；启用后可使用“保存并发送测试”验证服务器、端口、加密方式、认证信息与发件地址。
 - SMTP 密码不会通过 API 回显，使用由 `auth.jwt.secret` 派生的 AES-GCM 密钥加密后落库。**更换 JWT 密钥后，已保存的 SMTP 密码将无法解密，需要在设置页重新填写。**
-- 端口、数据库、Redis、JWT、Cookie、CORS、管理员引导、安装向导与 OAuth 签名等启动级配置由部署配置提供；Compose 下来自命名卷内的 `/app/data/nekoauth-setup.yml` 与环境变量，不会暴露给管理员网页修改。
+- 端口、数据库、Redis、JWT、Cookie、CORS、安装向导与 OAuth 签名等启动级配置由部署配置提供；Compose 下来自命名卷内的 `/app/data/nekoauth-setup.yml` 与环境变量，不会暴露给管理员网页修改。
 
 Compose 设置 `AUTH_SETUP_ENABLED=false`，因此 `/setup`、`/setup/**` 与 `/api/setup/**` 直接返回 HTTP 404。MySQL 与 Redis 使用宿主机现有服务，Compose 不会创建或暴露额外数据库端口。
 
@@ -141,13 +141,13 @@ npm run dev
 java -jar target/NekoAuth-1.0.0.jar
 ```
 
-直接运行 jar 时，存在 `data/.setup-complete` 与 `data/nekoauth-setup.yml` 会自动加载当前数据库、Redis 与管理员配置；也可另外创建 `config/application.yml` 覆盖启动级配置。Maven 在 `generate-resources` 阶段调用 `scripts/build-frontend.sh`，Vite 将产物直接写入 `src/main/resources/site`，随后被打入 jar。只构建后端时可加 `-Dneko.frontend.skip=true`。
+直接运行 jar 时，存在 `data/.setup-complete` 与 `data/nekoauth-setup.yml` 会自动加载当前数据库与 Redis 配置；也可另外创建 `config/application.yml` 覆盖启动级配置。Maven 在 `generate-resources` 阶段调用 `scripts/build-frontend.sh`，Vite 将产物直接写入 `src/main/resources/site`，随后被打入 jar。只构建后端时可加 `-Dneko.frontend.skip=true`。
 
 静态资源缓存策略：`/assets/**` 使用 Vite 文件指纹并返回 `public, max-age=31536000, immutable`；入口 HTML、SPA 路由、安装页面和全部 `/api/**` 响应返回 `Cache-Control: no-store`，避免 CDN 缓存登录页或敏感数据。
 
 ## 可选：一次性安装向导
 
-非 Compose 场景仍可使用安装向导。不创建 `config/application.yml` 时，内置配置会使用内存 H2、保持 `auth.setup.enabled: true` 并启动安装入口，不会在项目中生成 `.db` 文件；打开 `/setup`，提交一次性令牌、管理员、MySQL/MariaDB 与 Redis 连接信息，再重启服务。配置会写入 `data/nekoauth-setup.yml`、一次性管理员标记 `data/.admin-bootstrap-pending` 与完成标记 `data/.setup-complete`，重启后启用真实数据库并令安装入口返回 404。管理员标记在安装后的首次成功启动中保证安装页密码生效，然后被删除。
+非 Compose 场景仍可使用安装向导。不创建 `config/application.yml` 时，内置配置会使用内存 H2、保持 `auth.setup.enabled: true` 并启动安装入口，不会在项目中生成 `.db` 文件；打开 `/setup`，提交一次性令牌、管理员、MySQL/MariaDB 与 Redis 连接信息，再重启服务。配置会写入 `data/nekoauth-setup.yml`、一次性管理员标记 `data/.admin-bootstrap-pending` 与完成标记 `data/.setup-complete`，重启后启用真实数据库并令安装入口返回 404。管理员密码不会写入 `nekoauth-setup.yml`；一次性标记只保存 Argon2i 哈希，并在首次成功启动后删除。
 
 未配置 `auth.setup.token` 时，一次性令牌会打印在启动日志中；安装完成后令牌立即失效。生产环境推荐使用前面的 Compose 直连模式，并保持安装向导关闭。
 
@@ -439,7 +439,7 @@ docker compose down
 
 ## 配置
 
-生产 Compose 使用 host 网络，认证状态保存在命名卷 `nekoauth_data`，数据库、Redis、JWT 密钥与管理员引导来自卷内的 `/app/data/nekoauth-setup.yml`。需要覆盖 Cookie、issuer、CORS 或数据库连接时，使用 Compose 环境变量；`config/` 目录不会挂载进容器，Compose 也不会生成隔离数据库或密钥。
+生产 Compose 使用 host 网络，认证状态保存在命名卷 `nekoauth_data`，数据库、Redis 与 JWT 密钥来自卷内的 `/app/data/nekoauth-setup.yml`。需要覆盖 Cookie、issuer、CORS 或数据库连接时，使用 Compose 环境变量；`config/` 目录不会挂载进容器，Compose 也不会生成隔离数据库或密钥。
 
 时间统一使用中国标准时间 UTC+8（`Asia/Shanghai`），不按 UTC 存储或输出。JDBC 连接参数、Hibernate JDBC 时区与 Jackson 时区必须保持一致；MySQL 使用 `serverTimezone=Asia/Shanghai`，MariaDB 使用 `timezone=Asia/Shanghai`。数据库中的 `datetime/timestamp` 墙钟值直接表示 UTC+8；API 中的 `Instant` 统一序列化为带 `+08:00` 偏移的 ISO-8601 字符串（例如 `2026-10-31T02:00:00+08:00`），不会输出 `Z`，客户端不需要再做时区换算。
 
@@ -482,9 +482,6 @@ docker compose down
 | `auth.registration.email-code-daily-limit` | `5` | 同一邮箱在发送窗口内最多可请求的验证码数量 |
 | `auth.registration.email-code-window` | `24h` | 注册验证码发送计数窗口；从该窗口首次发送开始滚动计算 |
 | `auth.registration.captcha-ttl` | `5m` | 注册图形人机验证码有效期 |
-| `auth.bootstrap-admin.username` | 空 | 首次启动创建管理员的用户名；需与邮箱、密码同时设置 |
-| `auth.bootstrap-admin.email` | 空 | 首次启动创建管理员的邮箱 |
-| `auth.bootstrap-admin.password` | 空 | 初始管理员密码；长度 6-30 个字符 |
 | `oauth.issuer` | `http://localhost:65534` | OAuth/OIDC issuer 与元数据根地址；公网部署必须是 HTTPS |
 | `oauth.key-file` | `./data/oauth-signing-key.pem` | RS256 签名私钥路径；Compose 下保存在命名卷的 `/app/data` |
 | `oauth.authorization-code-ttl` | `5m` | 授权码有效期 |
@@ -492,7 +489,7 @@ docker compose down
 | `oauth.id-token-ttl` | `10m` | OIDC ID Token 有效期 |
 | `oauth.refresh-token-ttl` | `30d` | OAuth 刷新令牌有效期 |
 
-管理员初始化在未检测到一次性安装标记时，只在该用户名和邮箱都不存在时创建账户，不会在后续重启时重置密码或角色。若安装标记存在且用户名或邮箱已属于已有账户，首次启动会同步安装页填写的用户名、邮箱、密码、ADMIN 角色与启用状态；若用户名和邮箱分别属于两个不同账户，启动会明确失败，要求先清理冲突数据。
+管理员初始化没有常驻配置项，只由一次性安装标记触发。没有标记时，启动过程不会创建账户、重置密码或调整角色。若标记存在且数据库中已有超管，初始化会跳过并消费标记，不会创建新超管或降级现有超管；若用户名和邮箱分别属于两个不同账户，启动会明确失败，要求先清理冲突数据。
 
 ## API
 
@@ -586,7 +583,7 @@ docker compose down
 - `email` 长度不超过 100、统一转小写且必须唯一；域名必须命中当前注册白名单，否则返回 `400 EMAIL_DOMAIN_NOT_ALLOWED`；关闭注册时返回 `403 REGISTRATION_DISABLED`。密码长度 6-30，不强制字母与数字组合。
 - `nickname` 可选，最多 32 个字符，不能包含控制字符或违禁词，允许重复；留空时取邮箱 `@` 前的部分（最多 20 个 Unicode 字符），该默认昵称同样会执行违禁词校验。创建后可在 `/account` 或 `PATCH /api/auth/me` 修改。
 - 新注册用户的内部 `username` 由服务端生成并保持唯一，API 响应同时返回 `username`、`nickname` 与 `displayName`。
-- 管理员设置昵称：安装向导不设置昵称时由用户名生成初始昵称，`bootstrap-admin` 仍不接受 `display-name`；管理员与普通用户一样通过 `nickname` 修改昵称。管理员的唯一登录名仍是 `username`，`nickname`、`displayName` 与 OIDC `name` 均取自可修改的 `display_name`。
+- 管理员设置昵称：安装向导不设置昵称时由用户名生成初始昵称；管理员与普通用户一样通过 `nickname` 修改昵称。管理员的唯一登录名仍是 `username`，`nickname`、`displayName` 与 OIDC `name` 均取自可修改的 `display_name`。
 
 昵称违禁词检测由 `SensitiveWordUtil` 统一执行，词库位于 `src/main/resources/违禁词/`：
 
@@ -620,7 +617,7 @@ docker compose down
 - Compose 默认关闭安装入口；可选安装向导在完成后同样由 Servlet 过滤器直接返回 404，不依赖前端隐藏。
 - 安装和服务连接过程不会把 MySQL/MariaDB、Redis 或管理员密码写入日志。
 - 安装文件以临时文件 + 原子移动写入，使用 POSIX `0600` 权限；完成标记使用独占创建。
-- 首次启动可由 `data/nekoauth-setup.yml`（或 `config/application.yml`）创建 ADMIN，密码只保存 Argon2i 哈希，后续重启不会覆盖已有账户；安装向导通过一次性标记让安装页密码在首次重启中生效，并在同步成功后删除标记。
+- 管理员只能由安装向导的一次性标记创建；标记只保存 Argon2i 密码哈希，并在首次成功启动后删除。无标记的普通重启不会创建管理员、重置密码或调整角色，已有超管也不会被新初始化降级。
 - 用户密码使用 Argon2i 参数 `t=10`、`m=65536 KiB`、`p=1`；密码长度 6-30 个字符。
 - 注册人机验证使用服务端生成的图形挑战，答案只保存带服务端密钥的 HMAC-SHA256 摘要；挑战一次性消费，5 分钟过期，错误 3 次后删除。
 - 注册与找回密码验证码使用 `SecureRandom` 生成，数据库只保存带服务端密钥的 HMAC-SHA256 摘要，并记录用途防止跨流程复用；验证码 10 分钟过期、最多 5 次尝试，成功或失败次数耗尽后立即删除。发送限流使用独立记录，60 秒冷却与滚动 1 小时 5 次上限不随验证码删除而重置；命中冷却、手机号上限、IP 上限或供应商频率限制时统一返回 `429 SMS_CODE_RATE_LIMIT` 和“短信发送过于频繁，请稍后再试”。

@@ -262,7 +262,7 @@ class AuthFlowIntegrationTest {
     }
 
     @Test
-    void bootstrapAdminStartsWithTheConfiguredUserIdBase() {
+    void bootstrapAdminStartsWithTheUserIdBase() {
         User admin = userRepository.findByUsername("admin").orElseThrow();
 
         assertThat(admin.getId()).isEqualTo(1_000_000L);

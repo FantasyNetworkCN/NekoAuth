@@ -11,10 +11,6 @@ spring:
 auth:
   cookie:
     domain: fantasy.example
-  bootstrap-admin:
-    username: admin
-    email: admin@example.com
-    password: AdminPass123
   rate-limit:
     attempts: 100
     window: 5m

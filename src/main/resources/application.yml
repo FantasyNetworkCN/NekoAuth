@@ -49,10 +49,6 @@ auth:
     allowed-origins:
       - http://localhost:5173
       - https://auth.nekocore.cn
-  bootstrap-admin:
-    username:
-    email:
-    password:
   rate-limit:
     attempts: 20
     window: 5m
