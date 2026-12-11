@@ -14,6 +14,8 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
             where lower(a.actorUsername) like lower(concat('%', :query, '%'))
                or lower(coalesce(a.targetUsername, '')) like lower(concat('%', :query, '%'))
                or lower(a.action) like lower(concat('%', :query, '%'))
+               or lower(coalesce(a.sourceLocation, '')) like lower(concat('%', :query, '%'))
+               or coalesce(a.ipAddress, '') like concat('%', :query, '%')
             order by a.createdAt desc
             """)
     Page<AuditLog> search(@Param("query") String query, Pageable pageable);

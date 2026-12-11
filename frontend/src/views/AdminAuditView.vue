@@ -29,6 +29,19 @@ function copyAddress(address: string | null) {
   void navigator.clipboard?.writeText(address).then(() => showToast('来源地址已复制', 'success'))
 }
 
+function isLogin(log: AuditLog) {
+  return log.actionLabel.includes('登录')
+}
+
+function isFailure(log: AuditLog) {
+  return log.actionLabel.includes('失败')
+}
+
+function markerIcon(log: AuditLog) {
+  if (isFailure(log)) return 'alert'
+  return isLogin(log) ? 'shield-cat' : 'edit'
+}
+
 onMounted(() => void load())
 </script>
 
@@ -38,14 +51,14 @@ onMounted(() => void load())
       <div>
         <p class="page-kicker"><AppIcon name="history" :size="13" /> AUDIT TRAIL</p>
         <h1>审查日志</h1>
-        <p>记录后台账户变更，保留操作者、目标账户、变更内容与来源地址。</p>
+        <p>记录管理员登录与后台账户变更，保留操作者、归属地、来源 IP 和变更内容。</p>
       </div>
     </header>
 
     <section class="admin-toolbar">
       <form class="search-box" @submit.prevent="search">
         <AppIcon name="search" :size="18" />
-        <input v-model="query" type="search" placeholder="搜索操作者、目标账户或动作" autocomplete="off" />
+        <input v-model="query" type="search" placeholder="搜索操作者、归属地、来源 IP 或动作" autocomplete="off" />
         <button class="btn btn-secondary btn-small" type="submit" :disabled="loading">搜索</button>
       </form>
       <div class="user-count">
@@ -67,21 +80,38 @@ onMounted(() => void load())
           <AppIcon name="clock" :size="15" />
           <time>{{ formatDate(log.occurredAt) }}</time>
         </div>
-        <div class="audit-entry-marker" aria-hidden="true"><AppIcon name="edit" :size="16" /></div>
+        <div class="audit-entry-marker" :class="{ 'is-failure': isFailure(log) }" aria-hidden="true">
+          <AppIcon :name="markerIcon(log)" :size="16" />
+        </div>
         <div class="audit-entry-body">
           <div class="audit-entry-head">
             <div class="audit-entry-title">
-              <span class="action-pill"><AppIcon name="shield-cat" :size="13" />{{ log.actionLabel }}</span>
+              <span class="action-pill" :class="{ 'is-failure': isFailure(log) }">
+                <AppIcon name="shield-cat" :size="13" />{{ log.actionLabel }}
+              </span>
               <strong>{{ log.operatorName }}</strong>
-              <span class="entry-word">操作了</span>
-              <strong>{{ log.targetName || '未指定账户' }}</strong>
+              <template v-if="isLogin(log)">
+                <span class="entry-word">{{ isFailure(log) ? '尝试登录后台' : '登录后台' }}</span>
+              </template>
+              <template v-else>
+                <span class="entry-word">操作了</span>
+                <strong>{{ log.targetName || '未指定账户' }}</strong>
+              </template>
             </div>
           </div>
           <p class="audit-summary">{{ log.summary }}</p>
           <div class="audit-entry-meta">
-            <span><AppIcon name="globe" :size="13" /> 来源地址</span>
-            <button v-if="log.sourceAddress" class="ip-button" type="button" @click="copyAddress(log.sourceAddress)">{{ log.sourceAddress }}</button>
-            <span v-else class="unknown-value">未知</span>
+            <span class="meta-item">
+              <AppIcon name="globe" :size="13" />
+              <span>归属地</span>
+              <strong>{{ log.sourceLocation || '未知' }}</strong>
+            </span>
+            <span class="meta-item">
+              <AppIcon name="globe" :size="13" />
+              <span>来源 IP</span>
+              <button v-if="log.sourceAddress" class="ip-button" type="button" @click="copyAddress(log.sourceAddress)">{{ log.sourceAddress }}</button>
+              <span v-else class="unknown-value">未知</span>
+            </span>
           </div>
         </div>
       </article>
@@ -151,15 +181,18 @@ onMounted(() => void load())
 .audit-entry-time { display: flex; align-items: flex-start; gap: .42rem; padding: 1.1rem 1rem; color: var(--muted); font-size: .66rem; line-height: 1.5; }
 .audit-entry-time svg { flex: none; color: #85d9c1; margin-top: .08rem; }
 .audit-entry-marker { z-index: 1; display: grid; place-items: center; width: 30px; height: 30px; margin: 1rem auto 0; border: 1px solid rgba(133, 217, 193, .5); border-radius: 50%; color: #a7ebd8; background: #16253b; box-shadow: 0 0 0 5px rgba(10, 16, 31, .8); }
+.audit-entry-marker.is-failure { border-color: rgba(255, 130, 143, .5); color: #ffadb8; }
 .audit-entry-body { min-width: 0; padding: 1rem 1.15rem 1rem .35rem; }
 .audit-entry-title { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; color: #e8edf8; font-size: .78rem; }
 .audit-entry-title strong { font-weight: 750; }
 .entry-word { color: var(--muted); }
 .action-pill { display: inline-flex; align-items: center; gap: .32rem; padding: .3rem .55rem; border: 1px solid rgba(121, 219, 196, .24); border-radius: 999px; color: #9fe7d1; background: rgba(64, 177, 151, .09); font-size: .62rem; white-space: nowrap; }
+.action-pill.is-failure { border-color: rgba(255, 130, 143, .28); color: #ffc0c8; background: rgba(214, 75, 92, .1); }
 .audit-summary { margin: .75rem 0 .8rem; color: #fff; font-size: .92rem; font-weight: 700; line-height: 1.55; }
 .audit-entry-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; color: var(--muted); font-size: .65rem; }
-.audit-entry-meta span:first-child { display: inline-flex; align-items: center; gap: .28rem; }
-.audit-entry-meta span:first-child svg { color: #88a9d7; }
+.meta-item { display: inline-flex; align-items: center; gap: .28rem; padding: .3rem .45rem; border: 1px solid rgba(126, 143, 184, .12); border-radius: 7px; background: rgba(8, 14, 28, .28); }
+.meta-item svg { color: #88a9d7; }
+.meta-item strong { color: #dce7fb; font-weight: 650; }
 .ip-button { padding: 0; border: 0; color: #b8c8e8; background: transparent; font: inherit; cursor: pointer; }
 .ip-button:hover { color: #fff; }
 .unknown-value { color: #66738d; }

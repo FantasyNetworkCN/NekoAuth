@@ -42,6 +42,9 @@ public class AuditLog {
     @Column(name = "ip_address", length = 64)
     private String ipAddress;
 
+    @Column(name = "source_location", length = 160)
+    private String sourceLocation;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -49,7 +52,7 @@ public class AuditLog {
     }
 
     public AuditLog(Long actorId, String actorUsername, String action, Long targetId,
-                    String targetUsername, String details, String ipAddress) {
+                    String targetUsername, String details, String ipAddress, String sourceLocation) {
         this.actorId = actorId;
         this.actorUsername = actorUsername;
         this.action = action;
@@ -57,6 +60,7 @@ public class AuditLog {
         this.targetUsername = targetUsername;
         this.details = details;
         this.ipAddress = ipAddress;
+        this.sourceLocation = sourceLocation;
         this.createdAt = Instant.now();
     }
 
@@ -68,5 +72,6 @@ public class AuditLog {
     public String getTargetUsername() { return targetUsername; }
     public String getDetails() { return details; }
     public String getIpAddress() { return ipAddress; }
+    public String getSourceLocation() { return sourceLocation; }
     public Instant getCreatedAt() { return createdAt; }
 }

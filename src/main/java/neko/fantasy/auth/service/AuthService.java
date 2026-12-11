@@ -57,6 +57,7 @@ public class AuthService {
     private final AuthCookieService cookies;
     private final ClientIpResolver clientIps;
     private final IpGeoService ipGeo;
+    private final AuditLogService auditLogs;
     private final String dummyPasswordHash;
 
     public AuthService(UserRepository userRepository, RefreshTokenRepository refreshTokenRepository,
@@ -67,7 +68,8 @@ public class AuthService {
                        EmailVerificationService emailVerificationService, SmsRegistrationService smsRegistrationService,
                        DeviceProfileService deviceProfiles, DeviceTrustService deviceTrust,
                        LoginRiskService loginRisk, LoginChallengeService loginChallenges,
-                       AuthCookieService cookies, ClientIpResolver clientIps, IpGeoService ipGeo) {
+                       AuthCookieService cookies, ClientIpResolver clientIps, IpGeoService ipGeo,
+                       AuditLogService auditLogs) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.oauthRefreshTokenRepository = oauthRefreshTokenRepository;
@@ -86,6 +88,7 @@ public class AuthService {
         this.cookies = cookies;
         this.clientIps = clientIps;
         this.ipGeo = ipGeo;
+        this.auditLogs = auditLogs;
         this.dummyPasswordHash = passwordEncoder.encode("dummy-password-42");
     }
 
@@ -180,6 +183,7 @@ public class AuthService {
             user = authenticateAccount(request.identifier(), request.password());
         } catch (ApiException exception) {
             rateLimiter.recordFailure(clientKey);
+            recordAdminLoginFailure(request.identifier(), exception, servletRequest);
             throw exception;
         }
 
@@ -192,6 +196,7 @@ public class AuthService {
         rateLimiter.recordSuccess(clientKey);
 
         if (risk.blocked()) {
+            recordAdminLoginFailure(user, "登录环境风险过高，已拒绝登录", servletRequest);
             throw ApiException.forbidden("LOGIN_RISK_BLOCKED", "当前登录环境存在风险，请稍后再试");
         }
         String deviceInfoJson = deviceProfiles.toJson(device);
@@ -202,6 +207,7 @@ public class AuthService {
         }
         AuthResult result = createSession(
                 user, servletRequest, user.getLastLoginAt(), deviceInfoJson, risk, false);
+        recordAdminLogin(user, false, servletRequest);
         return new LoginOutcome(result, null);
     }
 
@@ -223,8 +229,10 @@ public class AuthService {
         LoginRiskService.RiskEvaluation risk = new LoginRiskService.RiskEvaluation(
                 verified.riskScore(), verified.riskLevel(), splitReasons(verified.riskReasons()),
                 false, false);
-        return createSession(user, servletRequest, verified.authenticatedAt(),
+        AuthResult result = createSession(user, servletRequest, verified.authenticatedAt(),
                 verified.deviceInfoJson(), risk, true);
+        recordAdminLogin(user, true, servletRequest);
+        return result;
     }
 
     /**
@@ -657,6 +665,35 @@ public class AuthService {
 
     private String clientKey(HttpServletRequest request) {
         return clientIp(request);
+    }
+
+    private void recordAdminLogin(User user, boolean verifiedByStepUp, HttpServletRequest request) {
+        if (!isAdmin(user)) return;
+        String details = verifiedByStepUp
+                ? "管理员完成二次验证后登录后台"
+                : "管理员通过密码验证登录后台";
+        auditLogs.record(user.getId(), user.getUsername(), "管理员登录", user.getId(),
+                user.getUsername(), details, clientIp(request));
+    }
+
+    private void recordAdminLoginFailure(String identifier, ApiException exception,
+                                         HttpServletRequest request) {
+        User user = findLoginAccount(identifier).orElse(null);
+        if (!isAdmin(user)) return;
+        String details = "ACCOUNT_DISABLED".equals(exception.getCode())
+                ? "管理员登录失败：账户已停用"
+                : "管理员登录失败：账号或密码错误";
+        recordAdminLoginFailure(user, details, request);
+    }
+
+    private void recordAdminLoginFailure(User user, String details, HttpServletRequest request) {
+        if (!isAdmin(user)) return;
+        auditLogs.record(user.getId(), user.getUsername(), "管理员登录失败", user.getId(),
+                user.getUsername(), details, clientIp(request));
+    }
+
+    private static boolean isAdmin(User user) {
+        return user != null && (user.getRole() == Role.ADMIN || user.getRole() == Role.SUPER_ADMIN);
     }
 
     private static String truncate(String value, int maxLength) {

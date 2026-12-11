@@ -75,10 +75,11 @@ public final class ApiResponses {
     }
 
     public record AuditLog(Instant occurredAt, String operatorName, String targetName,
-                           String actionLabel, String summary, String sourceAddress) {
+                           String actionLabel, String summary, String sourceAddress, String sourceLocation) {
         public static AuditLog from(neko.fantasy.auth.domain.AuditLog log) {
             return new AuditLog(log.getCreatedAt(), log.getActorUsername(), log.getTargetUsername(),
-                    readableAction(log.getAction()), readableDetails(log.getDetails()), log.getIpAddress());
+                    readableAction(log.getAction()), readableDetails(log.getDetails()), log.getIpAddress(),
+                    log.getSourceLocation());
         }
 
         private static String readableAction(String action) {

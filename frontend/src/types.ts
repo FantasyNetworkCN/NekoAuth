@@ -133,6 +133,7 @@ export interface AuditLog {
   actionLabel: string
   summary: string
   sourceAddress: string | null
+  sourceLocation: string | null
 }
 
 export interface ApiErrorBody {

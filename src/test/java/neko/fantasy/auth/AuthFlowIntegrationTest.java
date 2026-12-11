@@ -2,9 +2,11 @@ package neko.fantasy.auth;
 
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
+import neko.fantasy.auth.domain.AuditLog;
 import neko.fantasy.auth.domain.RefreshToken;
 import neko.fantasy.auth.domain.Role;
 import neko.fantasy.auth.domain.User;
+import neko.fantasy.auth.repository.AuditLogRepository;
 import neko.fantasy.auth.repository.RefreshTokenRepository;
 import neko.fantasy.auth.repository.UserRepository;
 import org.junit.jupiter.api.Test;
@@ -14,6 +16,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -44,6 +47,9 @@ class AuthFlowIntegrationTest {
 
     @Autowired
     private RefreshTokenRepository refreshTokenRepository;
+
+    @Autowired
+    private AuditLogRepository auditLogRepository;
 
     @Test
     void productionOriginCanSubmitLoginRequest() throws Exception {
@@ -304,6 +310,55 @@ class AuthFlowIntegrationTest {
                             .content("{\"nickname\":\"admin\"}"))
                     .andExpect(status().isOk());
         }
+    }
+
+    @Test
+    void adminLoginCreatesAuditEntryWithResolvedLocation() throws Exception {
+        MvcResult login = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"identifier":"admin","password":"AdminPass123"}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        AuditLog log = latestAuditLog("管理员登录");
+        assertThat(log.getActorId()).isEqualTo(1_000_000L);
+        assertThat(log.getIpAddress()).isNotBlank();
+        assertThat(log.getSourceLocation()).isEqualTo("本地");
+
+        String accessToken = JsonPath.read(login.getResponse().getContentAsString(), "$.accessToken");
+        mockMvc.perform(get("/api/admin/audit-logs")
+                        .queryParam("query", "admin")
+                        .queryParam("size", "100")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].actionLabel").value("管理员登录"))
+                .andExpect(jsonPath("$.content[0].sourceAddress").isNotEmpty())
+                .andExpect(jsonPath("$.content[0].sourceLocation").value("本地"));
+    }
+
+    @Test
+    void failedAdminLoginCreatesAuditEntryWithResolvedLocation() throws Exception {
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"identifier":"admin","password":"WrongPass123"}
+                                """))
+                .andExpect(status().isUnauthorized());
+
+        AuditLog log = latestAuditLog("管理员登录失败");
+        assertThat(log.getActorId()).isEqualTo(1_000_000L);
+        assertThat(log.getDetails()).contains("账号或密码错误");
+        assertThat(log.getIpAddress()).isNotBlank();
+        assertThat(log.getSourceLocation()).isEqualTo("本地");
+    }
+
+    private AuditLog latestAuditLog(String action) {
+        return auditLogRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt")).stream()
+                .filter(log -> action.equals(log.getAction()))
+                .findFirst()
+                .orElseThrow();
     }
 
     @Test

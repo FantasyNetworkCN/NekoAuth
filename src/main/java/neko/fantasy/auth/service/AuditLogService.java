@@ -7,6 +7,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Locale;
@@ -15,16 +16,20 @@ import java.util.Locale;
 public class AuditLogService {
 
     private final AuditLogRepository repository;
+    private final IpGeoService ipGeo;
 
-    public AuditLogService(AuditLogRepository repository) {
+    public AuditLogService(AuditLogRepository repository, IpGeoService ipGeo) {
         this.repository = repository;
+        this.ipGeo = ipGeo;
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(Long actorId, String actorUsername, String action, Long targetId,
                        String targetUsername, String details, String ipAddress) {
+        String sourceLocation = ipGeo.resolve(ipAddress).displayLabel();
         repository.save(new AuditLog(actorId, actorUsername, action, targetId, targetUsername,
-                details == null ? "" : details, ipAddress));
+                details == null ? "" : details, ipAddress,
+                sourceLocation.isBlank() ? null : sourceLocation));
     }
 
     @Transactional(readOnly = true)

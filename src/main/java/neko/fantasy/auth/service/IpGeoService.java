@@ -443,5 +443,21 @@ public class IpGeoService {
             }
             return countryName;
         }
+
+        public String displayLabel() {
+            if ("LOCAL".equals(countryCode)) return "本地";
+            java.util.LinkedHashSet<String> parts = new java.util.LinkedHashSet<>();
+            addLocationPart(parts, countryName);
+            addLocationPart(parts, region);
+            addLocationPart(parts, city);
+            return String.join(" · ", parts);
+        }
+
+        private static void addLocationPart(java.util.Set<String> parts, String value) {
+            if (value == null || value.isBlank()) return;
+            String normalized = value.trim();
+            if (parts.stream().anyMatch(existing -> existing.contains(normalized))) return;
+            parts.add(normalized);
+        }
     }
 }
