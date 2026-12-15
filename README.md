@@ -10,7 +10,7 @@ NekoAuth 是 FantasyNetwork 梦幻网络的账户与 OAuth 2.0 / OpenID Connect 
 - 刷新令牌轮换、SHA-256 哈希落库、重放检测与按设备撤销令牌链；OAuth 授权码与刷新链绑定发起授权的浏览器会话族，撤销该设备后整条授权链立即失效
 - 修改密码后立即失效所有旧访问令牌与刷新会话
 - 通过邮箱验证码找回密码，成功后同样立即失效旧访问令牌与刷新会话
-- 用户登录后可通过 `/account` 修改昵称、查看账户资料、修改密码、管理登录设备与退出全部会话
+- 用户登录后可通过 `/account` 修改昵称、查看账户资料、修改密码、管理登录设备与退出全部会话；可通过 `/account/cancel` 验证邮箱或短信验证码后注销账号，注销后保留 80 天，期间重新登录会自动取消，期满永久删除
 - 管理员通过 `/admin` 网页或 `/api/admin/**` 管理用户、角色、账户状态、OAuth 应用与运行设置；唯一超管账户由安装向导的一次性初始化标记确定
 - 用户角色支持 `USER`、`TEST`、`ADMIN`、`SUPER_ADMIN`；`TEST` 与 `USER` 权限等价，仅用于标记测试账户，不能访问管理员接口
 - 注册邮箱默认只允许 `qq.com`、`gmail.com`、`163.com`、`139.com`、`126.com`、`outlook.com`、`hotmail.com`、`icloud.com`，可在 `/admin/settings` 修改
@@ -84,6 +84,7 @@ sudo docker compose logs -f --tail=200 auth
 - 修改昵称（1-32 个字符，不能包含控制字符或违禁词，允许重复）；用户名、邮箱、用户 ID、加入时间与最近登录时间保持只读。
 - 修改密码；成功后服务端会让所有旧访问令牌与刷新会话立即失效，并要求重新登录。
 - 查看当前账户的活跃登录会话，可按会话撤销其他设备，或退出全部设备。会话列表只返回设备类型、系统、浏览器等最小摘要；登录与注册时采集的 Client Hints、设备形态、屏幕、GPU、内存、电池、网络与指针能力等完整画像只落库用于服务端风控，不再回传给账号页面。
+- 通过 `/account/cancel` 提交注销账号。注销前必须完成当前绑定邮箱或手机号的 6 位验证码校验；提交成功后立即退出所有登录会话并撤销 OAuth 授权，账号进入 80 天冷静期。冷静期内再次完成一次登录会自动取消注销；80 天期满后由后台任务永久删除账号、头像、登录会话、验证码与 OAuth 授权资料，无法恢复。
 - 默认不显示任何管理员入口；ADMIN 仍需手动访问 `/admin`。
 
 ### 运行设置
@@ -110,7 +111,7 @@ Compose 设置 `AUTH_SETUP_ENABLED=false`，因此 `/setup`、`/setup/**` 与 `/
 
 短信接口由服务端按阿里云 RPC 签名协议直接调用，不引入阿里云 SDK 及其 Tea、OkHttp、Okio、BouncyCastle 传递依赖。
 
-短信模板 CODE 在代码中固定：登录／注册模板为 `100001`，首次绑定手机号为 `100005`，重置密码为 `100003`，`100002` 为手机号换绑预留。当前手机号登录使用密码，未开放短信验证码登录及自助换绑。
+短信模板 CODE 在代码中固定：登录／注册与账号注销模板为 `100001`，首次绑定手机号为 `100005`，重置密码为 `100003`，`100002` 为手机号换绑预留。当前手机号登录使用密码，未开放短信验证码登录及自助换绑。
 
 从旧版本升级时，数据库会保留邮箱唯一约束并允许邮箱为空，应用数据库账号需要 `ALTER TABLE` 权限。
 
@@ -515,6 +516,8 @@ docker compose down
 | `POST` | `/api/auth/shared-session/logout` | 第一方子域退出当前浏览器会话族并清理共享 Cookie |
 | `GET` | `/api/auth/me` | 当前用户 |
 | `PATCH` | `/api/auth/me` | 修改当前用户昵称；提交 `nickname` 并返回更新后的用户资料 |
+| `POST` | `/api/auth/me/cancellation/code` | 登录后发送账号注销验证码；提交 `method=email|sms`、`captchaId`、`captchaAnswer`，短信固定使用模板 `100001` |
+| `DELETE` | `/api/auth/me` | 使用 `method=email|sms` 与 `verificationCode` 提交注销账号；立即退出全部设备并进入 80 天冷静期，返回 `204` 并清理 Cookie |
 | `POST` | `/api/auth/me/email/code` | 登录后发送邮箱绑定验证码；提交 `email/captchaId/captchaAnswer`，需启用 SMTP |
 | `POST` | `/api/auth/me/phone/code` | 登录后发送手机绑定验证码；提交 `phone/captchaId/captchaAnswer`，需启用短信验证服务 |
 | `POST` | `/api/auth/me/email` | 绑定尚未设置的邮箱；提交 `email/verificationCode/currentPassword` 并返回更新后的用户资料 |
@@ -532,6 +535,7 @@ docker compose down
 | `GET` | `/api/auth/sessions` | 活跃设备会话 |
 | `DELETE` | `/api/auth/sessions/{id}` | 撤销指定会话 |
 | `DELETE` | `/api/auth/sessions` | 撤销全部会话 |
+| `GET` | `/account/cancel` | 账号注销页面；需要登录，提交后 80 天内重新登录会自动取消注销 |
 | `GET` | `/api/admin/users` | 管理员查询用户，支持 `query/role/page/size`；`role=USER` 筛选普通成员，`role=TEST` 筛选测试账户，`role=ADMIN` 筛选管理员与超管 |
 | `PATCH` | `/api/admin/users/{id}` | 管理员调整角色或启停账户 |
 | `GET` | `/api/admin/oauth-clients` | 管理员列出 OAuth 应用 |
@@ -606,6 +610,8 @@ docker compose down
 
 注册与找回密码验证码在数据库中都只保存 HMAC-SHA256 摘要，并带有用途标记。修改密码与找回密码都会撤销 Auth 登录会话及 OAuth 授权刷新令牌；OAuth access token 也会因会话族撤销立即失效，应用应在业务请求收到 `401` / `active=false` 时清理本地登录态。
 
+账号注销验证码与注册、找回密码、登录升级验证码使用独立用途，不能跨流程复用。注销提交后 `tokenVersion` 递增、全部 Auth refresh token 与 OAuth refresh token 被撤销，旧 access token 立即失效；账号记录与 `deletion_scheduled_at` 保留 80 天。冷静期内完成一次新的登录会清除注销标记；到期后后台定时任务会按用户 ID 清理头像与全部关联资料。
+
 ### 用户 ID 与密码格式
 
 - 用户 ID 由实体上的 `@TableGenerator` 分配，从 `1000000` 开始逐个递增；不依赖数据库厂商的 `AUTO_INCREMENT` 起始值。
@@ -630,6 +636,7 @@ docker compose down
 - 每次刷新都会撤销旧刷新令牌；已轮换令牌再次出现时，只撤销该设备对应的刷新令牌链，不影响同一用户的其他设备或 OAuth 客户端。
 - Web 端刷新通过 Web Locks 串行化同一浏览器的多个标签页，避免并发轮换被误判为令牌重放。
 - 用户 `tokenVersion` 使密码修改、密码重置、角色变化或停用立即让旧 JWT 失效；修改或重置密码还会撤销全部 Auth refresh token 与 OAuth refresh token。
+- 账号注销必须通过当前绑定邮箱或手机号验证码；注销后全部登录会话与 OAuth 授权立即失效，账号保留 80 天，期间重新登录自动取消，期满后永久删除账号及关联数据。
 - 头像上传限制为 10MiB，只接受 PNG/JPEG/GIF/WebP/BMP；服务端按文件结构边界校验完整文件，不接受仅伪造文件头、SVG、截断图片或带尾随脚本的载荷。头像文件名由服务端生成，读取时按实际格式返回图片 MIME。
 - API 使用无状态安全上下文；刷新 Cookie 使用全站路径、`SameSite=Strict` 和受限 CORS，以便 OIDC 登出核对当前浏览器会话。登录、注册、刷新及登出响应会清理旧版本 `/api/auth` 路径下的同名 Cookie。
 - CSP 禁止内联脚本，并禁用 iframe 嵌入；HSTS 在 HTTPS 下由 Spring Security 输出。

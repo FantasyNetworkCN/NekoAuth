@@ -87,6 +87,19 @@ public class MailService {
                 """.formatted(code, ttl.toMinutes()));
     }
 
+    public void sendAccountCancellationCode(String recipient, SettingsService.SmtpConfig config,
+                                            String code, Duration ttl) {
+        send(config, recipient, "[" + config.serviceName() + "] 账号注销验证码", """
+                你的账号注销验证码是：
+
+                %s
+
+                验证码 %d 分钟内有效且只能使用一次。验证成功后，账号将立即退出所有已登录设备，
+                并进入 80 天注销冷静期；冷静期内重新登录会取消注销，80 天后账号及关联资料将被永久删除。
+                请勿将验证码转发给他人。如果这不是你本人操作，请忽略这封邮件。
+                """.formatted(code, ttl.toMinutes()));
+    }
+
     private void send(SettingsService.SmtpConfig config, String recipient,
                       String subject, String text) {
         JavaMailSenderImpl sender = new JavaMailSenderImpl();

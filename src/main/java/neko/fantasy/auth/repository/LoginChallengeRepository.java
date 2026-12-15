@@ -20,4 +20,8 @@ public interface LoginChallengeRepository extends JpaRepository<LoginChallenge, 
     @Modifying
     @Query("delete from LoginChallenge challenge where challenge.expiresAt < :cutoff")
     int deleteExpired(@Param("cutoff") Instant cutoff);
+
+    @Modifying
+    @Query("delete from LoginChallenge challenge where challenge.user.id = :userId")
+    int deleteAllByUserId(@Param("userId") Long userId);
 }

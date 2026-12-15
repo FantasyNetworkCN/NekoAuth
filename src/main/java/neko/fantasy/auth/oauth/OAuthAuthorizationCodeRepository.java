@@ -19,4 +19,8 @@ public interface OAuthAuthorizationCodeRepository extends JpaRepository<OAuthAut
     @Modifying
     @Query("delete from OAuthAuthorizationCode c where c.expiresAt < :cutoff")
     int deleteStale(@Param("cutoff") Instant cutoff);
+
+    @Modifying
+    @Query("delete from OAuthAuthorizationCode c where c.user.id = :userId")
+    int deleteAllByUserId(@Param("userId") Long userId);
 }

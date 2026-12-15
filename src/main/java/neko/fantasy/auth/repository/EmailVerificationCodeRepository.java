@@ -20,4 +20,12 @@ public interface EmailVerificationCodeRepository extends JpaRepository<EmailVeri
     @Modifying
     @Query("delete from EmailVerificationCode c where c.expiresAt < :cutoff")
     int deleteExpired(@Param("cutoff") Instant cutoff);
+
+    @Modifying
+    @Query("delete from EmailVerificationCode c where c.email = :email")
+    int deleteByEmail(@Param("email") String email);
+
+    @Modifying
+    @Query("delete from EmailVerificationCode c where c.bindingUserId = :userId")
+    int deleteByBindingUserId(@Param("userId") Long userId);
 }

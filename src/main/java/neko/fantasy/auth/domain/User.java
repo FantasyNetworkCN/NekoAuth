@@ -7,6 +7,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -16,7 +17,9 @@ import org.hibernate.annotations.DynamicUpdate;
 import java.time.Instant;
 
 @Entity
-@Table(name = "users")
+@Table(name = "users", indexes = {
+        @Index(name = "idx_users_deletion_scheduled", columnList = "deletion_scheduled_at")
+})
 @DynamicUpdate
 public class User {
 
@@ -69,6 +72,12 @@ public class User {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    @Column(name = "deletion_requested_at")
+    private Instant deletionRequestedAt;
+
+    @Column(name = "deletion_scheduled_at")
+    private Instant deletionScheduledAt;
 
     @PrePersist
     void onCreate() {
@@ -176,5 +185,31 @@ public class User {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public Instant getDeletionRequestedAt() {
+        return deletionRequestedAt;
+    }
+
+    public Instant getDeletionScheduledAt() {
+        return deletionScheduledAt;
+    }
+
+    public boolean hasPendingDeletion() {
+        return deletionScheduledAt != null;
+    }
+
+    public boolean isDeletionDue(Instant now) {
+        return deletionScheduledAt != null && !deletionScheduledAt.isAfter(now);
+    }
+
+    public void scheduleDeletion(Instant requestedAt, Instant scheduledAt) {
+        this.deletionRequestedAt = requestedAt;
+        this.deletionScheduledAt = scheduledAt;
+    }
+
+    public void cancelDeletion() {
+        this.deletionRequestedAt = null;
+        this.deletionScheduledAt = null;
     }
 }

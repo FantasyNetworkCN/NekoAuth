@@ -166,6 +166,18 @@ public class AvatarService {
         }
     }
 
+    public void deleteStoredAvatarAfterCommit(String fileName) {
+        if (!StringUtils.hasText(fileName)) {
+            return;
+        }
+        try {
+            safeResolve(fileName);
+        } catch (RuntimeException exception) {
+            return;
+        }
+        deleteAfterCommit(fileName, null);
+    }
+
     private Path safeResolve(String fileName) {
         Path resolved = avatarDirectory.resolve(fileName).normalize();
         if (!resolved.startsWith(avatarDirectory)) {

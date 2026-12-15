@@ -585,6 +585,21 @@ onMounted(() => {
             </article>
           </div>
         </section>
+
+        <section class="panel account-danger-panel">
+          <header class="section-heading">
+            <span class="panel-icon danger-icon"><AppIcon name="trash" :size="18" /></span>
+            <div>
+              <p class="panel-kicker">ACCOUNT CLOSURE</p>
+              <h2>注销账号</h2>
+              <p>提交后立即退出全部设备，账号保留 80 天；期间重新登录会自动取消注销。</p>
+            </div>
+          </header>
+          <RouterLink class="btn btn-danger btn-small" :to="{ name: 'account-cancel' }">
+            <AppIcon name="trash" :size="14" />
+            前往注销
+          </RouterLink>
+        </section>
       </div>
 
       <footer class="account-footnote">
@@ -1140,6 +1155,32 @@ onMounted(() => {
   grid-column: 1 / -1;
 }
 
+.account-danger-panel {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-color: rgba(255, 127, 133, 0.16);
+  background:
+    linear-gradient(120deg, rgba(255, 127, 133, 0.055), transparent 48%),
+    var(--surface);
+}
+
+.account-danger-panel .danger-icon {
+  border-color: rgba(255, 127, 133, 0.22);
+  color: #ff9a9e;
+  background: rgba(255, 127, 133, 0.1);
+}
+
+.account-danger-panel .panel-kicker {
+  color: #ff9a9e;
+}
+
+.account-danger-panel > .btn {
+  flex: none;
+}
+
 .sessions-heading {
   display: flex;
   align-items: flex-start;
@@ -1358,8 +1399,14 @@ onMounted(() => {
   }
 
   .form-actions .btn,
-  .sessions-heading > .btn {
+  .sessions-heading > .btn,
+  .account-danger-panel > .btn {
     width: 100%;
+  }
+
+  .account-danger-panel {
+    align-items: stretch;
+    flex-direction: column;
   }
 
   .session-row {

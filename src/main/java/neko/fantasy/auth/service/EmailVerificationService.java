@@ -147,6 +147,13 @@ public class EmailVerificationService {
         return new CodeDelivery("验证码已发送，请查收邮件", codeTtl.toSeconds(), resendCooldown.toSeconds());
     }
 
+    public CodeDelivery sendAccountCancellationCode(String email, Long userId) {
+        SettingsService.SmtpConfig smtp = settingsService.getSmtpConfig();
+        String code = reserveCode(email, EmailVerificationPurpose.ACCOUNT_CANCELLATION, userId, null);
+        mailService.sendAccountCancellationCode(email, smtp, code, codeTtl);
+        return new CodeDelivery("验证码已发送，请查收邮件", codeTtl.toSeconds(), resendCooldown.toSeconds());
+    }
+
     private String reserveCode(String email, EmailVerificationPurpose purpose,
                                Long bindingUserId, String challengeId) {
         String code = generateCode();
@@ -177,6 +184,11 @@ public class EmailVerificationService {
         verifyAndConsume(email, code, EmailVerificationPurpose.LOGIN_STEP_UP, null, challengeId);
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW, noRollbackFor = ApiException.class)
+    public void verifyAccountCancellationCode(String email, String code, Long userId) {
+        verifyAndConsume(normalizeEmail(email), code, EmailVerificationPurpose.ACCOUNT_CANCELLATION, userId, null);
+    }
+
     private void verifyAndConsume(String email, String code, EmailVerificationPurpose purpose,
                                   Long bindingUserId, String challengeId) {
         if (!StringUtils.hasText(code)) {
@@ -188,7 +200,7 @@ public class EmailVerificationService {
                         "EMAIL_VERIFICATION_INVALID", "邮箱验证码无效或已过期，请重新获取"));
         if (!Objects.equals(record.getBindingUserId(), bindingUserId)
                 || !Objects.equals(record.getChallengeId(), challengeId)
-                || (bindingUserId == null && record.getPurpose() != purpose)) {
+                || (purpose != null && record.getPurpose() != purpose)) {
             throw ApiException.badRequest(
                     "EMAIL_VERIFICATION_INVALID", "邮箱验证码无效或已过期，请重新获取");
         }

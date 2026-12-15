@@ -58,6 +58,7 @@ public class AuthService {
     private final ClientIpResolver clientIps;
     private final IpGeoService ipGeo;
     private final AuditLogService auditLogs;
+    private final AccountDeletionService accountDeletion;
     private final String dummyPasswordHash;
 
     public AuthService(UserRepository userRepository, RefreshTokenRepository refreshTokenRepository,
@@ -69,7 +70,7 @@ public class AuthService {
                        DeviceProfileService deviceProfiles, DeviceTrustService deviceTrust,
                        LoginRiskService loginRisk, LoginChallengeService loginChallenges,
                        AuthCookieService cookies, ClientIpResolver clientIps, IpGeoService ipGeo,
-                       AuditLogService auditLogs) {
+                       AuditLogService auditLogs, AccountDeletionService accountDeletion) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.oauthRefreshTokenRepository = oauthRefreshTokenRepository;
@@ -89,6 +90,7 @@ public class AuthService {
         this.clientIps = clientIps;
         this.ipGeo = ipGeo;
         this.auditLogs = auditLogs;
+        this.accountDeletion = accountDeletion;
         this.dummyPasswordHash = passwordEncoder.encode("dummy-password-42");
     }
 
@@ -205,8 +207,10 @@ public class AuthService {
                     user, user.getLastLoginAt(), risk, deviceInfoJson, servletRequest);
             return new LoginOutcome(null, challenge.view());
         }
+        boolean deletionCancelled = accountDeletion.cancelPendingForLogin(user);
         AuthResult result = createSession(
-                user, servletRequest, user.getLastLoginAt(), deviceInfoJson, risk, false);
+                user, servletRequest, user.getLastLoginAt(), deviceInfoJson, risk, false,
+                deletionCancelled);
         recordAdminLogin(user, false, servletRequest);
         return new LoginOutcome(result, null);
     }
@@ -229,8 +233,9 @@ public class AuthService {
         LoginRiskService.RiskEvaluation risk = new LoginRiskService.RiskEvaluation(
                 verified.riskScore(), verified.riskLevel(), splitReasons(verified.riskReasons()),
                 false, false);
+        boolean deletionCancelled = accountDeletion.cancelPendingForLogin(user);
         AuthResult result = createSession(user, servletRequest, verified.authenticatedAt(),
-                verified.deviceInfoJson(), risk, true);
+                verified.deviceInfoJson(), risk, true, deletionCancelled);
         recordAdminLogin(user, true, servletRequest);
         return result;
     }
@@ -252,11 +257,16 @@ public class AuthService {
         if (!user.isEnabled()) {
             throw ApiException.forbidden("ACCOUNT_DISABLED", "该账户已被停用");
         }
+        Instant now = Instant.now();
+        if (user.isDeletionDue(now)) {
+            throw ApiException.forbidden(
+                    "ACCOUNT_DELETION_COMPLETED", "账号注销冷静期已结束，无法登录");
+        }
 
         if (passwordEncoder.needsUpgrade(user.getPasswordHash())) {
             user.setPasswordHash(passwordEncoder.encode(password));
         }
-        user.setLastLoginAt(Instant.now());
+        user.setLastLoginAt(now);
         return userRepository.saveAndFlush(user);
     }
 
@@ -552,6 +562,12 @@ public class AuthService {
     private AuthResult createSession(User user, HttpServletRequest request, Instant authenticatedAt,
                                      String deviceInfoJson, LoginRiskService.RiskEvaluation risk,
                                      boolean verifiedByStepUp) {
+        return createSession(user, request, authenticatedAt, deviceInfoJson, risk, verifiedByStepUp, false);
+    }
+
+    private AuthResult createSession(User user, HttpServletRequest request, Instant authenticatedAt,
+                                     String deviceInfoJson, LoginRiskService.RiskEvaluation risk,
+                                     boolean verifiedByStepUp, boolean deletionCancelled) {
         String rawToken = randomToken();
         String familyId = UUID.randomUUID().toString();
         ApiResponses.DeviceInfo device = deviceProfiles.fromJson(deviceInfoJson);
@@ -576,16 +592,23 @@ public class AuthService {
                 location.region(), location.city(), location.latitude(), location.longitude(),
                 location.asn(), location.organization());
         refreshTokenRepository.save(refreshToken);
-        return authResult(user, rawToken, authenticatedAt, familyId, deviceResolution.newToken());
+        return authResult(user, rawToken, authenticatedAt, familyId,
+                deviceResolution.newToken(), deletionCancelled);
     }
 
     private AuthResult authResult(User user, String rawRefreshToken, Instant authenticatedAt,
                                   String sessionId, String deviceToken) {
+        return authResult(user, rawRefreshToken, authenticatedAt, sessionId, deviceToken, false);
+    }
+
+    private AuthResult authResult(User user, String rawRefreshToken, Instant authenticatedAt,
+                                  String sessionId, String deviceToken, boolean deletionCancelled) {
         JwtService.IssuedToken accessToken = jwtService.issue(user, authenticatedAt, sessionId);
         long expiresIn = Math.max(0, Duration.between(Instant.now(), accessToken.expiresAt()).toSeconds());
         ApiResponses.Auth auth = new ApiResponses.Auth(
-                accessToken.value(), "Bearer", expiresIn, ApiResponses.User.from(user));
-        return new AuthResult(auth, rawRefreshToken, sessionId, deviceToken);
+                accessToken.value(), "Bearer", expiresIn, ApiResponses.User.from(user),
+                deletionCancelled ? Boolean.TRUE : null);
+        return new AuthResult(auth, rawRefreshToken, sessionId, deviceToken, deletionCancelled);
     }
 
     private User requireUser(Long userId) {
@@ -704,9 +727,14 @@ public class AuthService {
     }
 
     public record AuthResult(ApiResponses.Auth auth, String refreshToken, String sessionId,
-                             String deviceToken) {
+                             String deviceToken, boolean deletionCancelled) {
         public AuthResult(ApiResponses.Auth auth, String refreshToken, String sessionId) {
-            this(auth, refreshToken, sessionId, null);
+            this(auth, refreshToken, sessionId, null, false);
+        }
+
+        public AuthResult(ApiResponses.Auth auth, String refreshToken, String sessionId,
+                          String deviceToken) {
+            this(auth, refreshToken, sessionId, deviceToken, false);
         }
     }
 

@@ -21,6 +21,7 @@ export interface AuthPayload {
   tokenType: 'Bearer'
   expiresIn: number
   user: User
+  deletionCancelled?: boolean
 }
 
 export type LoginVerificationMethod = 'email' | 'sms'

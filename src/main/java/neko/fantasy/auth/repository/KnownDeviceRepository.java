@@ -32,4 +32,8 @@ public interface KnownDeviceRepository extends JpaRepository<KnownDevice, Long> 
     @Modifying
     @Query("delete from KnownDevice device where device.lastSeenAt < :cutoff")
     int deleteStale(@Param("cutoff") Instant cutoff);
+
+    @Modifying
+    @Query("delete from KnownDevice device where device.user.id = :userId")
+    int deleteAllByUserId(@Param("userId") Long userId);
 }

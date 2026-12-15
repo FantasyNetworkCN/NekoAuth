@@ -50,6 +50,9 @@ const notice = computed(() => {
   if (route.query.reason === 'registered') return '账户已经织入梦幻网络，可以登录啦。'
   if (route.query.reason === 'password-changed') return '密码已更新，所有旧会话都被猫爪拍散了，请重新登录。'
   if (route.query.reason === 'password-reset') return '密码已重置，所有旧会话都已失效，请使用新密码登录。'
+  if (route.query.reason === 'cancellation-requested') {
+    return '账号注销申请已生效，所有设备均已退出。80 天内重新登录会自动取消注销。'
+  }
   return ''
 })
 
@@ -67,18 +70,21 @@ function startResendCooldown(seconds: number) {
 
 async function finishLogin() {
   const name = auth.state.user?.displayName || auth.state.user?.username
+  const message = auth.state.deletionCancelled
+    ? '登录成功，账号注销流程已取消喵'
+    : `欢迎回来，${name}`
   if (externalReturnTo.value) {
     const resolved = await api.resolveWebEntry(externalReturnTo.value)
-    showToast(`欢迎回来，${name}`, 'success')
+    showToast(message, 'success')
     window.location.assign(resolved.returnTo)
     return
   }
   if (redirectTarget.value) {
-    showToast(`欢迎回来，${name}`, 'success')
+    showToast(message, 'success')
     await router.replace(redirectTarget.value)
     return
   }
-  showToast(`欢迎回来，${name}`, 'success')
+  showToast(message, 'success')
   await router.replace({ name: 'account' })
 }
 

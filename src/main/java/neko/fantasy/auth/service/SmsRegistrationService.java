@@ -35,6 +35,7 @@ public class SmsRegistrationService {
     // 阿里云号码认证模板按用途固定，不能混用。
     private static final String PHONE_BINDING_TEMPLATE = "100005"; // 首次绑定手机号
     private static final String PASSWORD_RESET_TEMPLATE = "100003"; // 短信重置密码
+    private static final String ACCOUNT_CANCELLATION_TEMPLATE = "100001"; // 账号注销验证码
     private static final String PHONE_REBINDING_TEMPLATE = "100002"; // 修改已绑定手机号，预留给换绑流程
     private static final int MAX_SENDS_PER_PHONE = 5;
     private static final int MAX_ATTEMPTS = 5;
@@ -117,6 +118,20 @@ public class SmsRegistrationService {
         return new ApiResponses.VerificationCodeSent("验证码已发送，请查收短信", TTL.toSeconds(), COOLDOWN.toSeconds());
     }
 
+    @Transactional(noRollbackFor = ApiException.class)
+    public ApiResponses.VerificationCodeSent sendAccountCancellationCode(String rawPhone, String clientIp, Long userId) {
+        var config = settingsService.getSmsVerificationConfig();
+        String phone = normalizePhone(rawPhone);
+        Instant now = Instant.now();
+        var challenge = reserveSend(phone, clientIp, now);
+        challenge.consume();
+        challenges.flush();
+        String outId = UUID.randomUUID().toString();
+        smsClient.send(config, phone, outId, ACCOUNT_CANCELLATION_TEMPLATE);
+        challenge.activateAccountCancellation(outId, now.plus(TTL), userId);
+        return new ApiResponses.VerificationCodeSent("验证码已发送，请查收短信", TTL.toSeconds(), COOLDOWN.toSeconds());
+    }
+
     private ApiResponses.VerificationCodeSent send(String phone, String clientIp, SettingsService.SmsConfig config,
                                                    String templateCode, Long bindingUserId) {
         Instant now = Instant.now();
@@ -168,17 +183,30 @@ public class SmsRegistrationService {
         verifyAndConsume(phone, code, null, null, challengeId);
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW, noRollbackFor = ApiException.class)
+    public void verifyAccountCancellationCode(String phone, String code, Long userId) {
+        verifyAndConsume(phone, code, null, null, null, userId);
+    }
+
     private void verifyAndConsume(String phone, String code, Long bindingUserId,
                                   Long passwordResetUserId, String loginChallengeId) {
+        verifyAndConsume(phone, code, bindingUserId, passwordResetUserId, loginChallengeId, null);
+    }
+
+    private void verifyAndConsume(String phone, String code, Long bindingUserId,
+                                  Long passwordResetUserId, String loginChallengeId,
+                                  Long accountCancellationUserId) {
         var challenge = challenges.findForUpdate(phone).orElseThrow(SmsRegistrationService::invalidCode);
         if (challenge.getOutId() == null
                 || !Objects.equals(challenge.getBindingUserId(), bindingUserId)
                 || !Objects.equals(challenge.getPasswordResetUserId(), passwordResetUserId)
-                || !Objects.equals(challenge.getLoginChallengeId(), loginChallengeId)) {
+                || !Objects.equals(challenge.getLoginChallengeId(), loginChallengeId)
+                || !Objects.equals(challenge.getAccountCancellationUserId(), accountCancellationUserId)) {
             throw invalidCode();
         }
         requireUnexpired(challenge);
         var config = loginChallengeId == null && bindingUserId == null && passwordResetUserId == null
+                && accountCancellationUserId == null
                 ? settingsService.getSmsConfig() : settingsService.getSmsVerificationConfig();
         boolean verified = smsClient.verify(config, phone, challenge.getOutId(), code);
         requireUnexpired(challenge);

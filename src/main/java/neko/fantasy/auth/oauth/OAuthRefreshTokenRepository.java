@@ -52,4 +52,8 @@ public interface OAuthRefreshTokenRepository extends JpaRepository<OAuthRefreshT
     @Modifying
     @Query("delete from OAuthRefreshToken r where r.expiresAt < :cutoff or r.revokedAt < :cutoff")
     int deleteStale(@Param("cutoff") Instant cutoff);
+
+    @Modifying
+    @Query("delete from OAuthRefreshToken r where r.user.id = :userId")
+    int deleteAllByUserId(@Param("userId") Long userId);
 }

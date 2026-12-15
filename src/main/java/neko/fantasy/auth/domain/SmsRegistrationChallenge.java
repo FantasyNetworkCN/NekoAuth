@@ -23,6 +23,8 @@ public class SmsRegistrationChallenge {
     private Long passwordResetUserId;
     @Column(name = "login_challenge_id", length = 36)
     private String loginChallengeId;
+    @Column(name = "account_cancellation_user_id")
+    private Long accountCancellationUserId;
     private Instant expiresAt;
     @Column(nullable = false)
     private Instant lastSentAt;
@@ -69,6 +71,7 @@ public class SmsRegistrationChallenge {
         this.bindingUserId = bindingUserId;
         passwordResetUserId = null;
         loginChallengeId = null;
+        accountCancellationUserId = null;
         attempts = 0;
     }
 
@@ -80,6 +83,11 @@ public class SmsRegistrationChallenge {
     public void activateLoginStepUp(String outId, Instant expiresAt, String challengeId) {
         activate(outId, expiresAt);
         loginChallengeId = challengeId;
+    }
+
+    public void activateAccountCancellation(String outId, Instant expiresAt, Long userId) {
+        activate(outId, expiresAt);
+        accountCancellationUserId = userId;
     }
 
     public boolean isActive(Instant now) {
@@ -102,6 +110,10 @@ public class SmsRegistrationChallenge {
         return loginChallengeId;
     }
 
+    public Long getAccountCancellationUserId() {
+        return accountCancellationUserId;
+    }
+
     public int recordFailedAttempt() {
         return ++attempts;
     }
@@ -112,5 +124,6 @@ public class SmsRegistrationChallenge {
         bindingUserId = null;
         passwordResetUserId = null;
         loginChallengeId = null;
+        accountCancellationUserId = null;
     }
 }

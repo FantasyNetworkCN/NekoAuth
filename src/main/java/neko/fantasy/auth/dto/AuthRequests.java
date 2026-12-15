@@ -267,6 +267,32 @@ public final class AuthRequests {
     ) {
     }
 
+    public record AccountCancellationCode(
+            @NotBlank(message = "请选择验证方式")
+            @Pattern(regexp = "^(email|sms)$", message = "不支持的验证方式")
+            String method,
+
+            @NotBlank(message = "请先获取人机验证码")
+            @Size(max = 36, message = "人机验证码无效")
+            String captchaId,
+
+            @NotBlank(message = "请输入人机验证码")
+            @Pattern(regexp = "^[A-Za-z0-9]{5}$", message = "人机验证码需为 5 位字母或数字")
+            String captchaAnswer
+    ) {
+    }
+
+    public record AccountCancellation(
+            @NotBlank(message = "请选择验证方式")
+            @Pattern(regexp = "^(email|sms)$", message = "不支持的验证方式")
+            String method,
+
+            @NotBlank(message = "请输入验证码")
+            @Pattern(regexp = "^[0-9]{6}$", message = "验证码需为 6 位数字")
+            String verificationCode
+    ) {
+    }
+
     public record AdminUpdateUser(Boolean enabled, neko.fantasy.auth.domain.Role role) {
     }
 }

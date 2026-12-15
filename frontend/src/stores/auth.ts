@@ -7,11 +7,13 @@ import type { AuthPayload, LoginStepUp, User } from '@/types'
 interface AuthState {
   user: User | null
   ready: boolean
+  deletionCancelled: boolean
 }
 
 const state = reactive<AuthState>({
   user: null,
   ready: false,
+  deletionCancelled: false,
 })
 
 let refreshTimer: ReturnType<typeof setTimeout> | undefined
@@ -19,6 +21,7 @@ let expiredHandler: (() => void) | null = null
 
 function apply(payload: AuthPayload) {
   state.user = payload.user
+  state.deletionCancelled = payload.deletionCancelled === true
   setAccessToken(payload.accessToken)
   scheduleRefresh(payload.expiresIn)
 }
@@ -26,6 +29,7 @@ function apply(payload: AuthPayload) {
 function clear() {
   state.user = null
   state.ready = true
+  state.deletionCancelled = false
   setAccessToken(null)
   if (refreshTimer) clearTimeout(refreshTimer)
   refreshTimer = undefined

@@ -23,7 +23,11 @@ public final class ApiResponses {
         }
     }
 
-    public record Auth(String accessToken, String tokenType, long expiresIn, User user) {
+    public record Auth(String accessToken, String tokenType, long expiresIn, User user,
+                       Boolean deletionCancelled) {
+        public Auth(String accessToken, String tokenType, long expiresIn, User user) {
+            this(accessToken, tokenType, expiresIn, user, null);
+        }
     }
 
     public record LoginStepUp(String status, String challengeId, List<String> methods,

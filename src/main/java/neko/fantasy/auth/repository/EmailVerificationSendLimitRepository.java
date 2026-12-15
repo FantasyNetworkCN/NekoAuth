@@ -20,4 +20,8 @@ public interface EmailVerificationSendLimitRepository extends JpaRepository<Emai
     @Modifying
     @Query("delete from EmailVerificationSendLimit l where l.lastSentAt < :cutoff")
     int deleteOlderThan(@Param("cutoff") Instant cutoff);
+
+    @Modifying
+    @Query("delete from EmailVerificationSendLimit l where l.email = :email")
+    int deleteByEmail(@Param("email") String email);
 }

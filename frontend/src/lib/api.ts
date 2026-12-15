@@ -328,6 +328,20 @@ export const api = {
     return request<void>('/auth/sessions', { method: 'DELETE' })
   },
 
+  sendAccountCancellationCode(method: 'email' | 'sms', captchaId: string, captchaAnswer: string) {
+    return request<VerificationCodeSent>('/auth/me/cancellation/code', {
+      method: 'POST',
+      body: JSON.stringify({ method, captchaId, captchaAnswer }),
+    })
+  },
+
+  cancelAccount(method: 'email' | 'sms', verificationCode: string) {
+    return request<void>('/auth/me', {
+      method: 'DELETE',
+      body: JSON.stringify({ method, verificationCode }),
+    })
+  },
+
   registrationPolicy() {
     return request<RegistrationPolicy>('/auth/registration-policy', {}, { auth: false, retry: false })
   },

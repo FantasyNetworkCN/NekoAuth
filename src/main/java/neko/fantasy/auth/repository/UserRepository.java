@@ -10,7 +10,9 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface UserRepository extends JpaRepository<User, Long> {
@@ -70,4 +72,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
             """)
     Page<User> searchByRoles(@Param("query") String query, @Param("roles") Collection<Role> roles,
                              Pageable pageable);
+
+    @Query("""
+            select u.id from User u
+            where u.deletionScheduledAt is not null and u.deletionScheduledAt <= :now
+            order by u.deletionScheduledAt asc
+            """)
+    List<Long> findDueDeletionIds(@Param("now") Instant now, Pageable pageable);
 }

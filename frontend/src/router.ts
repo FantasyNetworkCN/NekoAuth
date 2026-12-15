@@ -13,6 +13,7 @@ import LogoutConfirmView from '@/views/LogoutConfirmView.vue'
 import NotFoundView from '@/views/NotFoundView.vue'
 import SetupView from '@/views/SetupView.vue'
 import AccountView from '@/views/AccountView.vue'
+import AccountCancelView from '@/views/AccountCancelView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -61,6 +62,12 @@ const router = createRouter({
       path: '/account',
       name: 'account',
       component: AccountView,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/account/cancel',
+      name: 'account-cancel',
+      component: AccountCancelView,
       meta: { requiresAuth: true },
     },
     {
