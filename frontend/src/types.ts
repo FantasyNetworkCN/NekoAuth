@@ -7,6 +7,7 @@ export interface User {
   nickname: string | null
   email?: string
   phone?: string
+  region: string
   displayName: string
   avatarUrl: string
   role: Role
@@ -117,6 +118,11 @@ export interface RegistrationCaptcha {
   id: string
   image: string
   expiresInSeconds: number
+}
+
+export interface AccountRegionOption {
+  code: string
+  name: string
 }
 
 export interface PageResponse<T> {

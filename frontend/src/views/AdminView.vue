@@ -192,6 +192,10 @@ onMounted(() => void load(0))
             <dt><AppIcon name="smartphone" :size="14" /> 手机号</dt>
             <dd :class="{ 'is-unbound': !user.phone }">{{ user.phone || '未绑定' }}</dd>
           </div>
+          <div>
+            <dt><AppIcon name="globe" :size="14" /> 账号地区</dt>
+            <dd>{{ user.region || 'CN' }}</dd>
+          </div>
         </dl>
 
         <div class="user-facts">

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import AppLogo from '@/components/AppLogo.vue'
 import guardNeko from '@/assets/local/consent-neko.webp'
@@ -252,7 +252,11 @@ onMounted(() => void load())
 
           <p class="consent-footnote">
             <AppIcon name="shield" :size="13" />
-            你随时可以在管理员猫屋停用应用。授权不会共享你的密码。
+            <span>
+              你随时可以在账户中心撤销登录设备。授权不会共享你的密码。
+              <RouterLink to="/terms">《服务条款》</RouterLink>
+              <RouterLink to="/privacy">《隐私政策》</RouterLink>
+            </span>
           </p>
         </template>
       </section>
@@ -702,6 +706,18 @@ onMounted(() => void load())
   font-size: 0.5rem;
   line-height: 1.55;
   text-align: center;
+}
+
+.consent-footnote a {
+  color: var(--body);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.2);
+  text-underline-offset: 2px;
+}
+
+.consent-footnote a:hover {
+  color: var(--accent-strong);
+  text-decoration-color: currentColor;
 }
 
 .consent-state {

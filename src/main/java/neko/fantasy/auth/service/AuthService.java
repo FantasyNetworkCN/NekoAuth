@@ -59,6 +59,7 @@ public class AuthService {
     private final IpGeoService ipGeo;
     private final AuditLogService auditLogs;
     private final AccountDeletionService accountDeletion;
+    private final AccountRegionService accountRegions;
     private final String dummyPasswordHash;
 
     public AuthService(UserRepository userRepository, RefreshTokenRepository refreshTokenRepository,
@@ -70,7 +71,8 @@ public class AuthService {
                        DeviceProfileService deviceProfiles, DeviceTrustService deviceTrust,
                        LoginRiskService loginRisk, LoginChallengeService loginChallenges,
                        AuthCookieService cookies, ClientIpResolver clientIps, IpGeoService ipGeo,
-                       AuditLogService auditLogs, AccountDeletionService accountDeletion) {
+                       AuditLogService auditLogs, AccountDeletionService accountDeletion,
+                       AccountRegionService accountRegions) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.oauthRefreshTokenRepository = oauthRefreshTokenRepository;
@@ -91,6 +93,7 @@ public class AuthService {
         this.ipGeo = ipGeo;
         this.auditLogs = auditLogs;
         this.accountDeletion = accountDeletion;
+        this.accountRegions = accountRegions;
         this.dummyPasswordHash = passwordEncoder.encode("dummy-password-42");
     }
 
@@ -170,6 +173,9 @@ public class AuthService {
         user.setEmail(email);
         user.setPhone(phone);
         user.setDisplayName(displayName);
+        user.setRegion(phone == null
+                ? AccountRegionService.DEFAULT_REGION
+                : accountRegions.regionForPhone(phone));
         user.setPasswordHash(passwordEncoder.encode(password));
         user.setLastLoginAt(Instant.now());
         return userRepository.saveAndFlush(user);
@@ -376,6 +382,28 @@ public class AuthService {
         validateNickname(nickname);
         user.setDisplayName(nickname);
         return ApiResponses.User.from(userRepository.saveAndFlush(user));
+    }
+
+    @Transactional
+    public ApiResponses.User updateAccountRegion(Long userId, AuthRequests.UpdateAccountRegion request) {
+        User user = requireUser(userId);
+        String requested = accountRegions.normalize(request.region());
+        if (user.getPhone() != null) {
+            String locked = accountRegions.regionForPhone(user.getPhone());
+            if (!locked.equals(requested)) {
+                throw ApiException.conflict(
+                        "ACCOUNT_REGION_LOCKED",
+                        "已绑定手机号，账号地区已锁定为" + accountRegions.displayName(locked));
+            }
+            user.setRegion(locked);
+        } else {
+            user.setRegion(requested);
+        }
+        return ApiResponses.User.from(userRepository.saveAndFlush(user));
+    }
+
+    public List<ApiResponses.AccountRegionOption> accountRegions() {
+        return accountRegions.options();
     }
 
     @Transactional

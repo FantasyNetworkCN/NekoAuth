@@ -112,9 +112,15 @@ export const auth = {
     return updated
   },
 
+  async updateAccountRegion(region: string): Promise<User> {
+    const updated = await api.updateAccountRegion(region)
+    state.user = updated
+    return updated
+  },
+
   async bindContact(kind: ContactKind, contact: string, verificationCode: string, currentPassword: string) {
     const updated = await api.bindContact(kind, contact, verificationCode, currentPassword)
-    if (state.user?.id === updated.id) state.user = { ...state.user, [kind]: updated[kind] }
+    if (state.user?.id === updated.id) state.user = updated
   },
 
   async uploadAvatar(file: File): Promise<User> {

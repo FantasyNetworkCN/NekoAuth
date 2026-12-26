@@ -1,4 +1,5 @@
 import type {
+  AccountRegionOption,
   ApiErrorBody,
   AdminSettings,
   AuditLog,
@@ -300,6 +301,13 @@ export const api = {
     })
   },
 
+  updateAccountRegion(region: string) {
+    return request<User>('/auth/me/region', {
+      method: 'PATCH',
+      body: JSON.stringify({ region }),
+    })
+  },
+
   uploadAvatar(file: File) {
     const form = new FormData()
     form.append('avatar', file)
@@ -344,6 +352,10 @@ export const api = {
 
   registrationPolicy() {
     return request<RegistrationPolicy>('/auth/registration-policy', {}, { auth: false, retry: false })
+  },
+
+  accountRegions() {
+    return request<AccountRegionOption[]>('/auth/regions', {}, { auth: false, retry: false })
   },
 
   users(query = '', role: UserRoleFilter | null = null, page = 0, size = 20) {

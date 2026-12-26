@@ -38,7 +38,8 @@ class SpaRoutingIntegrationTest {
     @Test
     void oauthEntryPagesStillServeTheVueApplication() throws Exception {
         for (String path : new String[]{"/login", "/register", "/forgot-password", "/account",
-                "/account/cancel", "/authorize", "/oauth/consent", "/logout/confirm"}) {
+                "/account/cancel", "/authorize", "/oauth/consent", "/logout/confirm",
+                "/terms", "/privacy"}) {
             mockMvc.perform(get(path))
                     .andExpect(status().isOk())
                     .andExpect(forwardedUrl("/index.html"));

@@ -45,6 +45,9 @@ public class User {
     @Column(unique = true, length = 14)
     private String phone;
 
+    @Column(name = "account_region", nullable = false, length = 2)
+    private String region = "CN";
+
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
 
@@ -82,6 +85,9 @@ public class User {
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();
+        if (region == null || region.isBlank()) {
+            region = "CN";
+        }
         createdAt = now;
         updatedAt = now;
     }
@@ -117,6 +123,14 @@ public class User {
 
     public void setPhone(String phone) {
         this.phone = phone;
+    }
+
+    public String getRegion() {
+        return region;
+    }
+
+    public void setRegion(String region) {
+        this.region = region;
     }
 
     public String getPasswordHash() {

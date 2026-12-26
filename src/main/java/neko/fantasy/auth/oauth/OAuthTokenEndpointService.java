@@ -130,6 +130,9 @@ public class OAuthTokenEndpointService {
             response.put("sub", refreshToken.getUser().getId().toString());
             response.put("username", refreshToken.getUser().getUsername());
             response.put("name", refreshToken.getUser().publicName());
+            if (hasScope(refreshToken.getScopes(), OAuthScopes.PROFILE)) {
+                response.put("region", refreshToken.getUser().getRegion());
+            }
             if (refreshToken.getUser().getEmail() != null) {
                 response.put("email", refreshToken.getUser().getEmail());
             }
@@ -167,6 +170,9 @@ public class OAuthTokenEndpointService {
             response.put("name", user.publicName());
             response.put("picture", tokenService.issuer()
                     + neko.fantasy.auth.service.AvatarService.avatarUrl(user.getId()));
+            if (hasScope(claims.scope(), OAuthScopes.PROFILE)) {
+                response.put("region", user.getRegion());
+            }
             if (user.getEmail() != null) {
                 response.put("email", user.getEmail());
             }
@@ -187,6 +193,10 @@ public class OAuthTokenEndpointService {
     @Transactional
     public void purgeExpiredAccessTokenRevocations() {
         revokedAccessTokenRepository.deleteExpired(Instant.now());
+    }
+
+    private static boolean hasScope(String scopes, String expected) {
+        return scopes != null && Arrays.asList(scopes.trim().split("\\s+")).contains(expected);
     }
 
     private Map<String, Object> authorizationCodeGrant(OAuthClient client, Map<String, String> form) {

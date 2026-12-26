@@ -267,6 +267,13 @@ public final class AuthRequests {
     ) {
     }
 
+    public record UpdateAccountRegion(
+            @NotBlank(message = "请选择账号地区")
+            @Pattern(regexp = "^[A-Za-z]{2}$", message = "账号地区无效")
+            String region
+    ) {
+    }
+
     public record AccountCancellationCode(
             @NotBlank(message = "请选择验证方式")
             @Pattern(regexp = "^(email|sms)$", message = "不支持的验证方式")

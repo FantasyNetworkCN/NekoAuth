@@ -98,6 +98,11 @@ public class AuthController {
                 captcha.id(), captcha.image(), captcha.expiresInSeconds());
     }
 
+    @GetMapping("/regions")
+    public List<ApiResponses.AccountRegionOption> accountRegions() {
+        return authService.accountRegions();
+    }
+
     @PostMapping("/login")
     public ResponseEntity<?> login(
             @Valid @RequestBody AuthRequests.Login request,
@@ -163,6 +168,14 @@ public class AuthController {
             @Valid @RequestBody AuthRequests.UpdateProfile request
     ) {
         return authService.updateProfile(principal.id(), request);
+    }
+
+    @PatchMapping("/me/region")
+    public ApiResponses.User updateAccountRegion(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody AuthRequests.UpdateAccountRegion request
+    ) {
+        return authService.updateAccountRegion(principal.id(), request);
     }
 
     @PostMapping("/password")

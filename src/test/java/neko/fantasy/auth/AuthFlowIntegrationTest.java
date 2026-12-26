@@ -268,6 +268,52 @@ class AuthFlowIntegrationTest {
     }
 
     @Test
+    void accountRegionDefaultsToChinaAndCanBeChangedWithoutPhone() throws Exception {
+        mockMvc.perform(get("/api/auth/regions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(249))
+                .andExpect(jsonPath("$[0].code").value("CN"))
+                .andExpect(jsonPath("$[0].name").value("中国"));
+
+        String username = "region_" + UUID.randomUUID().toString().substring(0, 8);
+        MvcResult registration = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username":"%s","email":"%s@gmail.com","password":"Password123"}
+                                """.formatted(username, username)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.user.region").value("CN"))
+                .andReturn();
+        String accessToken = JsonPath.read(
+                registration.getResponse().getContentAsString(), "$.accessToken");
+
+        mockMvc.perform(patch("/api/auth/me/region")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"region\":\"us\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.region").value("US"));
+        mockMvc.perform(get("/api/auth/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.region").value("US"));
+
+        mockMvc.perform(patch("/api/auth/me/region")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"region\":\"ZZ\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ACCOUNT_REGION_INVALID"));
+        mockMvc.perform(patch("/api/auth/me/region")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"region\":\"USA\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fields.region").exists());
+    }
+
+    @Test
     void bootstrapAdminStartsWithTheUserIdBase() {
         User admin = userRepository.findByUsername("admin").orElseThrow();
 
@@ -837,7 +883,8 @@ class AuthFlowIntegrationTest {
 
         mockMvc.perform(post("/api/auth/shared-session").cookie(sharedCookie))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.username").value(username));
+                .andExpect(jsonPath("$.username").value(username))
+                .andExpect(jsonPath("$.region").value("CN"));
 
         mockMvc.perform(delete("/api/auth/sessions")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)

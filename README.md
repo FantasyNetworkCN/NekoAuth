@@ -10,7 +10,9 @@ NekoAuth 是 FantasyNetwork 梦幻网络的账户与 OAuth 2.0 / OpenID Connect 
 - 刷新令牌轮换、SHA-256 哈希落库、重放检测与按设备撤销令牌链；OAuth 授权码与刷新链绑定发起授权的浏览器会话族，撤销该设备后整条授权链立即失效
 - 修改密码后立即失效所有旧访问令牌与刷新会话
 - 通过邮箱验证码找回密码，成功后同样立即失效旧访问令牌与刷新会话
-- 用户登录后可通过 `/account` 修改昵称、查看账户资料、修改密码、管理登录设备与退出全部会话；可通过 `/account/cancel` 验证邮箱或短信验证码后注销账号，注销后保留 80 天，期间重新登录会自动取消，期满永久删除
+- 用户登录后可通过 `/account` 修改昵称、查看账户资料、修改账号地区、修改密码、管理登录设备与退出全部会话；可通过 `/account/cancel` 验证邮箱或短信验证码后注销账号，注销后保留 80 天，期间重新登录会自动取消，期满永久删除
+- 账号地区默认中国（`CN`），未绑定手机号时可在账户中心修改；绑定手机号后按手机号国家或地区区号自动设置并锁定（当前仅支持中国大陆 `+86`，因此锁定为 `CN`）。地区会随账户资料返回，并在 `profile` scope 下作为 OAuth/OIDC `region` 声明对外提供
+- `/terms` 与 `/privacy` 提供完整的梦幻网络服务条款与隐私政策，登录、注册、账户中心与 OAuth 流程均有可达入口
 - 管理员通过 `/admin` 网页或 `/api/admin/**` 管理用户、角色、账户状态、OAuth 应用与运行设置；唯一超管账户由安装向导的一次性初始化标记确定
 - 用户角色支持 `USER`、`TEST`、`ADMIN`、`SUPER_ADMIN`；`TEST` 与 `USER` 权限等价，仅用于标记测试账户，不能访问管理员接口
 - 注册邮箱默认只允许 `qq.com`、`gmail.com`、`163.com`、`139.com`、`126.com`、`outlook.com`、`hotmail.com`、`icloud.com`，可在 `/admin/settings` 修改
@@ -82,6 +84,7 @@ sudo docker compose logs -f --tail=200 auth
 普通用户登录或注册完成后进入 `/account`。该页面只提供最小化的自助能力：
 
 - 修改昵称（1-32 个字符，不能包含控制字符或违禁词，允许重复）；用户名、邮箱、用户 ID、加入时间与最近登录时间保持只读。
+- 查看和修改账号地区。账号地区使用 ISO 3166-1 两位字母代码，未设置时默认为 `CN`（中国）；绑定手机号后按手机号区号自动设置并锁定，不能通过页面或接口改为其他地区。绑定前请按实际所在地选择，地区会通过 OAuth `profile` scope 的 `region` 字段提供给经授权的接入应用。
 - 修改密码；成功后服务端会让所有旧访问令牌与刷新会话立即失效，并要求重新登录。
 - 查看当前账户的活跃登录会话，可按会话撤销其他设备，或退出全部设备。会话列表只返回设备类型、系统、浏览器等最小摘要；登录与注册时采集的 Client Hints、设备形态、屏幕、GPU、内存、电池、网络与指针能力等完整画像只落库用于服务端风控，不再回传给账号页面。
 - 通过 `/account/cancel` 提交注销账号。注销前必须完成当前绑定邮箱或手机号的 6 位验证码校验；提交成功后立即退出所有登录会话并撤销 OAuth 授权，账号进入 80 天冷静期。冷静期内再次完成一次登录会自动取消注销；80 天期满后由后台任务永久删除账号、头像、登录会话、验证码与 OAuth 授权资料，无法恢复。
@@ -277,7 +280,7 @@ NekoAuth 按 scope 最小化返回声明。UserInfo 无论如何都会返回 `su
 | Scope | UserInfo 字段 | ID Token 字段 | 说明 |
 | --- | --- | --- | --- |
 | `openid` | `sub`、`client_id` | `sub`、`iss`、`aud`、`azp`、`exp`、`iat`、`auth_time`、`at_hash` | 签发 ID Token；访问令牌仍会正常签发 |
-| `profile` | `preferred_username`、`name`、`picture`、`updated_at` | `preferred_username`、`name`、`picture` | 用户名、昵称、头像地址与更新时间 |
+| `profile` | `preferred_username`、`name`、`picture`、`region`、`updated_at` | `preferred_username`、`name`、`picture`、`region` | 用户名、昵称、头像地址、ISO 3166-1 账号地区代码与更新时间 |
 | `email` | `email` | `email` | 邮箱地址；注册时的验证码校验仍按当前注册策略执行 |
 | `phone` | `phone_number`、`phone_number_verified` | 不增加字段 | 默认不授予；仅在应用获准申请、用户明确授权并绑定手机号时返回 |
 | `roles` | `role` | `role` | 用户角色；访问令牌中也包含 `role` |
@@ -314,6 +317,7 @@ user:email profile openid offline_access
   "sub": "1000000",
   "preferred_username": "neko",
   "name": "neko",
+  "region": "CN",
   "picture": "https://auth.nekocore.cn/avatars/1000000",
   "updated_at": 1793370000,
   "email": "user@example.com",
@@ -506,6 +510,7 @@ docker compose down
 | `POST` | `/api/auth/register/phone/code` | 完成人机验证后发送注册短信；提交 `phone/captchaId/captchaAnswer` |
 | `POST` | `/api/auth/register/phone` | 使用 `phone/password/verificationCode` 和可选的 `nickname` 注册并登录 |
 | `GET` | `/api/auth/registration-policy` | 公开查询注册开关、`smsRegistrationEnabled`、邮箱注册策略和邮箱验证码限额 |
+| `GET` | `/api/auth/regions` | 公开查询完整 ISO 3166-1 账号地区列表（代码与中文名称，默认首项为中国） |
 | `POST` | `/api/auth/web-entry/resolve` | 登录后校验第一方 Web 的绝对回跳地址；只接受已登记 OAuth 应用的 Origin |
 | `POST` | `/api/auth/login` | 用户名、邮箱或手机号登录；低风险直接返回会话，中高风险返回 `202 STEP_UP_REQUIRED` 挑战 |
 | `POST` | `/api/auth/login/challenge/verify` | 使用 `challengeId/code` 完成邮箱或短信升级验证，成功后签发会话 |
@@ -516,6 +521,7 @@ docker compose down
 | `POST` | `/api/auth/shared-session/logout` | 第一方子域退出当前浏览器会话族并清理共享 Cookie |
 | `GET` | `/api/auth/me` | 当前用户 |
 | `PATCH` | `/api/auth/me` | 修改当前用户昵称；提交 `nickname` 并返回更新后的用户资料 |
+| `PATCH` | `/api/auth/me/region` | 修改当前用户账号地区；提交 `region`。已绑定手机号时，地区按手机号区号锁定，改为其他地区返回 `409 ACCOUNT_REGION_LOCKED` |
 | `POST` | `/api/auth/me/cancellation/code` | 登录后发送账号注销验证码；提交 `method=email|sms`、`captchaId`、`captchaAnswer`，短信固定使用模板 `100001` |
 | `DELETE` | `/api/auth/me` | 使用 `method=email|sms` 与 `verificationCode` 提交注销账号；立即退出全部设备并进入 80 天冷静期，返回 `204` 并清理 Cookie |
 | `POST` | `/api/auth/me/email/code` | 登录后发送邮箱绑定验证码；提交 `email/captchaId/captchaAnswer`，需启用 SMTP |
@@ -532,6 +538,8 @@ docker compose down
 | `POST` | `/api/auth/password/phone/reset-code` | 通过人机验证后请求密码重置短信；提交 `phone/captchaId/captchaAnswer` |
 | `POST` | `/api/auth/password/phone/reset` | 使用 `phone/code/newPassword` 重置密码，并撤销全部 Auth 登录会话与 OAuth 授权会话 |
 | `GET` | `/forgot-password` | 用已绑定的邮箱或手机号验证后重置密码 |
+| `GET` | `/terms` | 公开的梦幻网络服务条款页面 |
+| `GET` | `/privacy` | 公开的梦幻网络隐私政策页面 |
 | `GET` | `/api/auth/sessions` | 活跃设备会话 |
 | `DELETE` | `/api/auth/sessions/{id}` | 撤销指定会话 |
 | `DELETE` | `/api/auth/sessions` | 撤销全部会话 |
@@ -642,7 +650,7 @@ docker compose down
 - CSP 禁止内联脚本，并禁用 iframe 嵌入；HSTS 在 HTTPS 下由 Spring Security 输出。
 - 公共客户端强制 PKCE S256；授权码短期有效、只保存哈希且只能交换一次。
 - 回调地址精确匹配，非回环地址禁止明文 HTTP；OAuth 协议错误与业务 API 错误分别保持标准响应格式。
-- OAuth 访问令牌仅在 `profile` scope 下包含用户名、仅在 `roles` scope 下包含角色；RS256 私钥落盘到受限数据目录，JWKS 仅暴露公钥。
+- OAuth 访问令牌仅在 `profile` scope 下包含用户名与账号地区、仅在 `roles` scope 下包含角色；账号地区同时出现在 ID Token、UserInfo 和令牌自省结果中；RS256 私钥落盘到受限数据目录，JWKS 仅暴露公钥。
 - 管理后台保存的 SMTP 密码使用 AES-GCM 加密，设置接口不回显明文；认证失败、连接失败或测试收件地址被拒绝时，测试邮件接口返回 `502 MAIL_SEND_FAILED`，不会静默成功。
 
 生产环境至少必须：使用 HTTPS、设置 `auth.cookie.secure: true`、保持 `auth.setup.enabled: false`、使用独立数据库账号、备份 MySQL 与命名卷 `nekoauth_data` 中的 `/app/data/oauth-signing-key.pem`，并在反向代理层增加更严格的限流与审计。
@@ -668,7 +676,7 @@ docker compose down
 cd frontend && npm run build
 ```
 
-后端测试覆盖认证主流程、JWT 鉴权、刷新轮换、OAuth 刷新令牌重放与授权链撤销、scope 最小化、`user:email` 别名、UserInfo 声明、ASCII Bearer 错误头、登出、密码变更、会话撤销、管理员权限隔离、OAuth 公共/机密客户端、PKCE、回调校验、停用客户端、安装入口 404 生命周期与安装配置覆盖顺序。认证测试还覆盖 `1000000` 起始 ID、管理员昵称修改、自定义及邮箱派生昵称、昵称修改与校验、Argon2i 固定哈希、旧 BCrypt 自动升级、重复显示名、根路径 404 与管理员页面转发；设置测试覆盖默认域名白名单、非白名单拒绝、注册开关、管理员更新与 SMTP 密码不回显。
+后端测试覆盖认证主流程、JWT 鉴权、刷新轮换、账号地区默认值与修改/手机号锁定、OAuth 刷新令牌重放与授权链撤销、scope 最小化、`user:email` 别名、UserInfo 声明、ASCII Bearer 错误头、登出、密码变更、会话撤销、管理员权限隔离、OAuth 公共/机密客户端、PKCE、回调校验、停用客户端、安装入口 404 生命周期与安装配置覆盖顺序。认证测试还覆盖 `1000000` 起始 ID、管理员昵称修改、自定义及邮箱派生昵称、昵称修改与校验、Argon2i 固定哈希、旧 BCrypt 自动升级、重复显示名、根路径 404 与管理员页面转发；设置测试覆盖默认域名白名单、非白名单拒绝、注册开关、管理员更新与 SMTP 密码不回显。
 
 ## 目录
 

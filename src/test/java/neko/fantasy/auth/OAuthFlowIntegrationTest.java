@@ -64,7 +64,8 @@ class OAuthFlowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.scopes_supported").value(hasItem("phone")))
                 .andExpect(jsonPath("$.claims_supported").value(hasItem("phone_number")))
-                .andExpect(jsonPath("$.claims_supported").value(hasItem("phone_number_verified")));
+                .andExpect(jsonPath("$.claims_supported").value(hasItem("phone_number_verified")))
+                .andExpect(jsonPath("$.claims_supported").value(hasItem("region")));
         mockMvc.perform(get("/api/admin/oauth-clients/scopes")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
@@ -136,6 +137,54 @@ class OAuthFlowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.phone_number").doesNotExist())
                 .andExpect(jsonPath("$.phone_number_verified").doesNotExist());
+    }
+
+    @Test
+    void accountRegionIsReturnedOnlyWithProfileScope() throws Exception {
+        String adminToken = login("admin", "AdminPass123");
+        ClientCredentials client = createClient(adminToken, true);
+        String username = "region_scope_" + UUID.randomUUID().toString().substring(0, 8);
+        String userToken = register(username);
+
+        mockMvc.perform(patch("/api/auth/me/region")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"region\":\"JP\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.region").value("JP"));
+
+        String verifier = randomUrlToken(48);
+        String challenge = base64UrlSha256(verifier);
+        String code = codeFor(userToken, client.clientId(), "openid profile", challenge);
+        String tokenJson = exchangeCode(client.clientId(), code, verifier).getResponse().getContentAsString();
+        String accessToken = JsonPath.read(tokenJson, "$.access_token");
+        String idToken = JsonPath.read(tokenJson, "$.id_token");
+        assertThat(jwtClaims(accessToken)).containsEntry("region", "JP");
+        assertThat(jwtClaims(idToken)).containsEntry("region", "JP");
+        mockMvc.perform(get("/oauth2/userinfo")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.region").value("JP"));
+        mockMvc.perform(post("/oauth2/introspect")
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .param("client_id", client.clientId())
+                        .param("token", accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.region").value("JP"));
+
+        String openidVerifier = randomUrlToken(48);
+        String openidCode = codeFor(userToken, client.clientId(), "openid",
+                base64UrlSha256(openidVerifier));
+        String openidTokenJson = exchangeCode(client.clientId(), openidCode, openidVerifier)
+                .getResponse().getContentAsString();
+        String openidAccessToken = JsonPath.read(openidTokenJson, "$.access_token");
+        String openidIdToken = JsonPath.read(openidTokenJson, "$.id_token");
+        assertThat(jwtClaims(openidAccessToken)).doesNotContainKey("region");
+        assertThat(jwtClaims(openidIdToken)).doesNotContainKey("region");
+        mockMvc.perform(get("/oauth2/userinfo")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + openidAccessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.region").doesNotExist());
     }
 
     @Test

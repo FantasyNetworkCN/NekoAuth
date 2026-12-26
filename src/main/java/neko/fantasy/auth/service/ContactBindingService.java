@@ -16,16 +16,19 @@ public class ContactBindingService {
     private final RegistrationCaptchaService captchas;
     private final UserPasswordEncoder passwords;
     private final LoginRateLimiter passwordAttempts;
+    private final AccountRegionService accountRegions;
 
     public ContactBindingService(UserRepository users, EmailVerificationService emailVerification,
                                  SmsRegistrationService smsVerification, RegistrationCaptchaService captchas,
-                                 UserPasswordEncoder passwords, LoginRateLimiter passwordAttempts) {
+                                 UserPasswordEncoder passwords, LoginRateLimiter passwordAttempts,
+                                 AccountRegionService accountRegions) {
         this.users = users;
         this.emailVerification = emailVerification;
         this.smsVerification = smsVerification;
         this.captchas = captchas;
         this.passwords = passwords;
         this.passwordAttempts = passwordAttempts;
+        this.accountRegions = accountRegions;
     }
 
     public ApiResponses.VerificationCodeSent sendEmailCode(Long userId, String rawEmail,
@@ -65,6 +68,7 @@ public class ContactBindingService {
         verifyPassword(user, currentPassword);
         smsVerification.verifyBindingCode(phone, code, userId);
         user.setPhone(phone);
+        user.setRegion(accountRegions.regionForPhone(phone));
         return ApiResponses.User.from(users.saveAndFlush(user));
     }
 

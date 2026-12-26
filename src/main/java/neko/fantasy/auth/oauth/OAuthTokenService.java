@@ -52,6 +52,7 @@ public class OAuthTokenService {
         }
         if (scopes.contains(OAuthScopes.PROFILE)) {
             claims.put("username", user.getUsername());
+            claims.put("region", user.getRegion());
         }
         if (scopes.contains(OAuthScopes.EMAIL) && user.getEmail() != null) {
             claims.put("email", user.getEmail());
@@ -82,6 +83,7 @@ public class OAuthTokenService {
         if (scopes.contains(OAuthScopes.PROFILE)) {
             claims.put("preferred_username", user.getUsername());
             claims.put("name", user.publicName());
+            claims.put("region", user.getRegion());
             claims.put("picture", keyService.getIssuer()
                     + neko.fantasy.auth.service.AvatarService.avatarUrl(user.getId()));
         }

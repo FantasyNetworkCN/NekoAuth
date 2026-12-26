@@ -30,6 +30,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -116,6 +117,9 @@ class ContactBindingIntegrationTest {
     void phoneBindingNormalizesAndIsAccountScopedAndSeparateFromRegistration() throws Exception {
         String token = createAccount("phone_binder", "phone-binder@gmail.com", null);
         String otherToken = createAccount("phone_other", "phone-other@gmail.com", null);
+        User bindingUser = users.findByUsername("phone_binder").orElseThrow();
+        bindingUser.setRegion("US");
+        users.saveAndFlush(bindingUser);
         String phone = "13900000303";
         String canonical = "+86" + phone;
         send(token, "phone", phone, captchas.issue())
@@ -139,8 +143,24 @@ class ContactBindingIntegrationTest {
         bind(token, "phone", phone, "654321", PASSWORD)
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("SMS_CODE_INVALID"));
         bind(token, "phone", canonical, "123456", PASSWORD)
-                .andExpect(status().isOk()).andExpect(jsonPath("$.phone").value(canonical));
-        login(phone).andExpect(status().isOk()).andExpect(jsonPath("$.user.username").value("phone_binder"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phone").value(canonical))
+                .andExpect(jsonPath("$.region").value("CN"));
+        login(phone).andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.username").value("phone_binder"))
+                .andExpect(jsonPath("$.user.region").value("CN"));
+        mvc.perform(patch("/api/auth/me/region")
+                        .header(HttpHeaders.AUTHORIZATION, token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"region\":\"US\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ACCOUNT_REGION_LOCKED"));
+        mvc.perform(patch("/api/auth/me/region")
+                        .header(HttpHeaders.AUTHORIZATION, token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"region\":\"CN\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.region").value("CN"));
         bind(token, "phone", "13900000304", "123456", PASSWORD)
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PHONE_ALREADY_BOUND"));
         send(otherToken, "phone", phone, captchas.issue())

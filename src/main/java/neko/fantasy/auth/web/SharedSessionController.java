@@ -48,7 +48,7 @@ public class SharedSessionController {
                 .build();
     }
 
-    public record Account(long id, String email, String username, String nickname,
+    public record Account(long id, String email, String username, String nickname, String region,
                           String role, boolean enabled, String avatarUrl) {
         static Account from(User user) {
             return new Account(
@@ -56,6 +56,7 @@ public class SharedSessionController {
                     user.getEmail(),
                     user.getUsername(),
                     user.publicName(),
+                    user.getRegion(),
                     user.getRole().name(),
                     user.isEnabled(),
                     AvatarService.avatarUrl(user.getId()));

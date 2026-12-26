@@ -407,7 +407,12 @@ onUnmounted(() => {
 
       <div class="contract-note">
         <span class="contract-paw">🐾</span>
-        <span>签订契约即表示你同意梦幻网络的服务条款与隐私约定。小梦不会偷看你的秘密咒语。</span>
+        <span>
+          签订契约即表示你已阅读并同意
+          <RouterLink to="/terms">《梦幻网络服务条款》</RouterLink>
+          与
+          <RouterLink to="/privacy">《隐私政策》</RouterLink>。小梦不会偷看你的秘密咒语。
+        </span>
       </div>
 
       <button class="btn btn-primary btn-block" type="submit" :disabled="loading || sendingCode || !policyLoaded || !registrationPolicy.enabled">
@@ -636,6 +641,18 @@ onUnmounted(() => {
   background: rgba(239, 98, 98, 0.035);
   font-size: 0.58rem;
   line-height: 1.6;
+}
+
+.contract-note a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.22);
+  text-underline-offset: 2px;
+}
+
+.contract-note a:hover {
+  color: var(--accent-strong);
+  text-decoration-color: currentColor;
 }
 
 .contract-paw {

@@ -90,6 +90,7 @@ class PhoneRegistrationIntegrationTest {
         register(canonical, "123456").andExpect(status().isCreated())
                 .andExpect(cookie().exists("refresh_token"))
                 .andExpect(jsonPath("$.user.phone").value(canonical))
+                .andExpect(jsonPath("$.user.region").value("CN"))
                 .andExpect(jsonPath("$.user.email").doesNotExist());
 
         assertThat(challenges.findById(canonical).orElseThrow().getOutId()).isNull();

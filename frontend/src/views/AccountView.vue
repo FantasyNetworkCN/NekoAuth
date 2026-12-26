@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import AppLogo from '@/components/AppLogo.vue'
@@ -9,7 +9,7 @@ import { ApiError, api } from '@/lib/api'
 import { deviceLabel, formatDate, initials } from '@/lib/format'
 import { showToast } from '@/lib/toast'
 import { auth } from '@/stores/auth'
-import type { Session } from '@/types'
+import type { AccountRegionOption, Session } from '@/types'
 
 const router = useRouter()
 const user = computed(() => auth.state.user)
@@ -23,6 +23,24 @@ const roleLabel = computed(() => {
 })
 const contactBinding = ref<InstanceType<typeof ContactBindingDialog> | null>(null)
 const contactFields = [{ kind: 'email', label: '邮箱' }, { kind: 'phone', label: '手机号' }] as const
+const regions = ref<AccountRegionOption[]>([{ code: 'CN', name: '中国' }])
+const regionSelection = ref(user.value?.region || 'CN')
+const regionLoading = ref(true)
+const regionSaving = ref(false)
+const regionError = ref('')
+const regionLocked = computed(() => Boolean(user.value?.phone))
+const currentRegionName = computed(() => regionName(user.value?.region || 'CN'))
+
+watch(
+  () => user.value?.region,
+  (region) => {
+    regionSelection.value = region || 'CN'
+  },
+)
+
+function regionName(code: string) {
+  return regions.value.find((item) => item.code === code)?.name || (code === 'CN' ? '中国' : code)
+}
 
 async function focusBoundContact(kind: typeof contactFields[number]['kind']) {
   await nextTick()
@@ -114,6 +132,41 @@ async function saveNickname() {
     }
   } finally {
     profileLoading.value = false
+  }
+}
+
+async function loadRegions() {
+  regionLoading.value = true
+  try {
+    const options = await api.accountRegions()
+    if (options.length > 0) {
+      regions.value = options
+      regionError.value = ''
+    }
+  } catch (caught) {
+    regionError.value = caught instanceof ApiError ? caught.message : '账号地区列表加载失败，请刷新后重试'
+  } finally {
+    regionLoading.value = false
+  }
+}
+
+async function saveAccountRegion() {
+  if (regionSaving.value || regionLocked.value || !regionSelection.value) return
+  if (regionSelection.value === (user.value?.region || 'CN')) {
+    showToast('账号地区没有变化', 'info')
+    return
+  }
+  regionSaving.value = true
+  regionError.value = ''
+  try {
+    const updated = await auth.updateAccountRegion(regionSelection.value)
+    regionSelection.value = updated.region
+    showToast('账号地区已经更新喵', 'success')
+  } catch (caught) {
+    regionSelection.value = user.value?.region || 'CN'
+    regionError.value = caught instanceof ApiError ? caught.message : '账号地区更新失败，请稍后重试'
+  } finally {
+    regionSaving.value = false
   }
 }
 
@@ -237,6 +290,7 @@ async function logout() {
 
 onMounted(() => {
   void loadSessions()
+  void loadRegions()
 })
 </script>
 
@@ -378,6 +432,71 @@ onMounted(() => {
             </form>
           </section>
 
+          <section class="panel region-panel">
+            <header class="section-heading">
+              <span class="panel-icon"><AppIcon name="globe" :size="18" /></span>
+              <div>
+                <p class="panel-kicker">ACCOUNT REGION</p>
+                <h2>账号地区</h2>
+                <p>用于登录后的账号资料展示，并可按授权范围返回给已接入应用。</p>
+              </div>
+            </header>
+
+            <div v-if="regionError" class="alert alert-error" role="alert">
+              <AppIcon name="alert" :size="17" />
+              <span>{{ regionError }}</span>
+              <button class="btn btn-ghost btn-small retry-button" type="button" @click="loadRegions">
+                重试
+              </button>
+            </div>
+
+            <form class="profile-form region-form" @submit.prevent="saveAccountRegion">
+              <label class="field">
+                <span class="field-row">
+                  <span class="field-label">国家或地区</span>
+                  <span v-if="regionLocked" class="region-lock">
+                    <AppIcon name="lock" :size="12" /> 已按手机号区号锁定
+                  </span>
+                </span>
+                <span class="input-shell region-select" :class="{ 'is-locked': regionLocked }">
+                  <AppIcon name="globe" :size="17" />
+                  <select
+                    v-model="regionSelection"
+                    name="region"
+                    :disabled="regionLocked || regionSaving || regionLoading"
+                  >
+                    <option v-for="option in regions" :key="option.code" :value="option.code">
+                      {{ option.name }} · {{ option.code }}
+                    </option>
+                  </select>
+                  <AppIcon v-if="regionLocked" name="lock" :size="15" />
+                </span>
+                <span class="field-hint">
+                  {{ regionLocked
+                    ? '绑定手机号后，账号地区会按手机号国家区号自动设置并锁定，不能手动更改。'
+                    : '未设置时默认中国。绑定手机号后，账号地区会自动改为手机号区号对应的地区并锁定。' }}
+                </span>
+              </label>
+
+              <div class="form-actions">
+                <span>当前地区：{{ currentRegionName }}（{{ user.region }}）</span>
+                <button
+                  class="btn btn-primary"
+                  type="submit"
+                  :disabled="regionLocked || regionSaving || regionLoading
+                    || regionSelection === (user.region || 'CN')"
+                >
+                  <span v-if="regionSaving" class="spinner"></span>
+                  <template v-else>
+                    <AppIcon v-if="regionLocked" name="lock" :size="16" />
+                    <AppIcon v-else name="check" :size="16" />
+                    {{ regionLocked ? '地区已锁定' : '保存地区' }}
+                  </template>
+                </button>
+              </div>
+            </form>
+          </section>
+
           <section class="panel security-panel">
             <header class="section-heading">
               <span class="panel-icon"><AppIcon name="key" :size="18" /></span>
@@ -489,6 +608,10 @@ onMounted(() => {
               <div>
                 <dt>成员角色</dt>
                 <dd>{{ roleLabel }}</dd>
+              </div>
+              <div>
+                <dt>账号地区</dt>
+                <dd>{{ currentRegionName }}（{{ user.region }}）</dd>
               </div>
               <div>
                 <dt>用户 ID</dt>
@@ -605,6 +728,11 @@ onMounted(() => {
       <footer class="account-footnote">
         <AppIcon name="shield" :size="14" />
         <span>Neko ID 会持续保护你的账户、密码与登录会话。</span>
+        <span class="footnote-links">
+          <RouterLink to="/terms">服务条款</RouterLink>
+          <i>·</i>
+          <RouterLink to="/privacy">隐私政策</RouterLink>
+        </span>
       </footer>
       <ContactBindingDialog ref="contactBinding" @bound="focusBoundContact" />
     </main>
@@ -1022,6 +1150,50 @@ onMounted(() => {
   margin-top: 1.15rem;
 }
 
+.region-form {
+  margin-top: 1rem;
+}
+
+.region-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  color: var(--accent-strong);
+  font-size: 0.55rem;
+  font-weight: 650;
+}
+
+.region-select {
+  position: relative;
+}
+
+.region-select select {
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  outline: 0;
+  color: var(--ink);
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+}
+
+.region-select select:disabled {
+  cursor: not-allowed;
+  opacity: 0.78;
+}
+
+.region-select select option {
+  color: var(--ink);
+  background: var(--surface-solid);
+}
+
+.region-select.is-locked {
+  border-color: rgba(239, 98, 98, 0.24);
+  background: rgba(239, 98, 98, 0.045);
+}
+
 .password-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1298,6 +1470,7 @@ onMounted(() => {
 
 .account-footnote {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
@@ -1306,6 +1479,27 @@ onMounted(() => {
   font-size: 0.54rem;
   line-height: 1.6;
   text-align: center;
+}
+
+.footnote-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: 0.15rem;
+}
+
+.footnote-links a {
+  color: var(--body);
+  transition: color var(--dur-fast) ease;
+}
+
+.footnote-links a:hover {
+  color: var(--accent-strong);
+}
+
+.footnote-links i {
+  color: var(--muted-soft);
+  font-style: normal;
 }
 
 @media (max-width: 920px) {

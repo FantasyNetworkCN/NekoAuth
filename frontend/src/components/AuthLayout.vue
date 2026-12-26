@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
 import AppLogo from './AppLogo.vue'
 import heroNekoNewYear from '@/assets/local/hero-neko-newyear.webp'
 import heroNekoRegular from '@/assets/local/hero-neko-regular.webp'
@@ -57,7 +58,12 @@ const heroNekoDesktop = computed(() => isNewYearSeason ? heroNekoNewYear : heroN
             <slot />
           </div>
 
-          <p class="auth-legal">登录即表示你同意《梦幻网络服务条款》与《隐私政策》</p>
+          <p class="auth-legal">
+            登录或注册即表示你已阅读并同意
+            <RouterLink to="/terms">《梦幻网络服务条款》</RouterLink>
+            与
+            <RouterLink to="/privacy">《隐私政策》</RouterLink>
+          </p>
         </div>
       </main>
     </div>
@@ -366,6 +372,21 @@ const heroNekoDesktop = computed(() => isNewYearSeason ? heroNekoNewYear : heroN
   font-size: 0.53rem;
   line-height: 1.6;
   text-align: center;
+}
+
+.auth-legal a {
+  color: var(--body);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.2);
+  text-underline-offset: 2px;
+  transition:
+    color var(--dur-fast) ease,
+    text-decoration-color var(--dur-fast) ease;
+}
+
+.auth-legal a:hover {
+  color: var(--accent-strong);
+  text-decoration-color: currentColor;
 }
 
 @keyframes form-in {

@@ -16,7 +16,7 @@ public final class OAuthScopes {
     public static final String ROLES = "roles";
     private static final Map<String, Definition> CATALOG = Map.of(
             OPENID, new Definition(OPENID, "OpenID 身份", "确认你的梦幻网络身份，并签发 ID Token。"),
-            PROFILE, new Definition(PROFILE, "基本资料", "读取昵称、用户名与账户创建时间。"),
+            PROFILE, new Definition(PROFILE, "基本资料", "读取昵称、用户名、账号地区与账户创建时间。"),
             EMAIL, new Definition(EMAIL, "邮箱地址", "读取你的邮箱与验证状态。"),
             PHONE, new Definition(PHONE, "手机号", "读取你已验证的手机号。"),
             ROLES, new Definition(ROLES, "阵营身份", "读取你在梦幻网络中的用户或管理员角色。"),

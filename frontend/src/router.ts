@@ -14,6 +14,7 @@ import NotFoundView from '@/views/NotFoundView.vue'
 import SetupView from '@/views/SetupView.vue'
 import AccountView from '@/views/AccountView.vue'
 import AccountCancelView from '@/views/AccountCancelView.vue'
+import LegalDocumentView from '@/views/LegalDocumentView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -45,6 +46,18 @@ const router = createRouter({
       path: '/forgot-password',
       name: 'forgot-password',
       component: ForgotPasswordView,
+    },
+    {
+      path: '/terms',
+      name: 'terms',
+      component: LegalDocumentView,
+      props: { kind: 'terms' },
+    },
+    {
+      path: '/privacy',
+      name: 'privacy',
+      component: LegalDocumentView,
+      props: { kind: 'privacy' },
     },
     {
       path: '/authorize',

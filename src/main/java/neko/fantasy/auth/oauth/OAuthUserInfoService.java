@@ -74,6 +74,7 @@ public class OAuthUserInfoService {
         if (scopes.contains(OAuthScopes.PROFILE)) {
             response.put("preferred_username", user.getUsername());
             response.put("name", user.publicName());
+            response.put("region", user.getRegion());
             response.put("picture", tokenService.issuer() + AvatarService.avatarUrl(user.getId()));
             response.put("updated_at", user.getUpdatedAt().getEpochSecond());
         }

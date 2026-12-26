@@ -63,7 +63,7 @@ public class SecurityConfig {
                                 "/api/auth/password/reset-code", "/api/auth/password/reset",
                                 "/api/auth/password/phone/reset-code", "/api/auth/password/phone/reset").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/registration-policy",
-                                "/api/auth/password/reset-options").permitAll()
+                                "/api/auth/password/reset-options", "/api/auth/regions").permitAll()
                         .requestMatchers(HttpMethod.GET, "/avatars/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/oauth/authorize").permitAll()
                         .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
